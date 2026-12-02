@@ -1,10 +1,10 @@
 AddonId: BackloggdSync_bd710fba-7145-4a4a-b36c-247bf6f646b7
 Type: Generic
 Name: BackloggdSync
-Author: YOUR_NAME
+Author: shrewd-sage
 ShortDescription: Sync your Playnite library with Backloggd — statuses, and more to come.
-InstallerManifestUrl: https://raw.githubusercontent.com/YOUR_GITHUB_USER/BackloggdSync/master/manifests/Generic_BackloggdSync.yaml
-SourceUrl: https://github.com/YOUR_GITHUB_USER/BackloggdSync
+InstallerManifestUrl: https://raw.githubusercontent.com/shrewd-sage/BackloggdSync/master/manifests/Generic_BackloggdSync.yaml
+SourceUrl: https://github.com/shrewd-sage/BackloggdSync
 Description: |-
   Sync your Playnite library with Backloggd. Set Playing, Backlog, Wishlist and Played
   sub-statuses (Completed, Retired, Shelved, Abandoned) from Playnite, map Completion
@@ -15,4 +15,4 @@ Tags:
   - backloggd
   - sync
 Links:
-  GitHub: https://github.com/YOUR_GITHUB_USER/BackloggdSync
+  GitHub: https://github.com/shrewd-sage/BackloggdSync

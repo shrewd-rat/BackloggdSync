@@ -1,10 +1,10 @@
 ﻿Id: BackloggdSync_bd710fba-7145-4a4a-b36c-247bf6f646b7
 Name: BackloggdSync
-Author: YOUR_NAME
+Author: shrewd-sage
 Version: 0.1.0
 Module: BackloggdSync.dll
 Type: GenericPlugin
 Icon: icon.png
 Links:
     - Name: GitHub
-      Url: https://github.com/YOUR_GITHUB_USER/BackloggdSync
+      Url: https://github.com/shrewd-sage/BackloggdSync

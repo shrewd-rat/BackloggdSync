@@ -3,7 +3,7 @@ Packages:
   - Version: 0.1.0
     RequiredApiVersion: 6.11.0
     ReleaseDate: YYYY-MM-DD
-    PackageUrl: https://github.com/YOUR_GITHUB_USER/BackloggdSync/releases/download/v0.1.0/BackloggdSync_v_0_1_0.pext
+    PackageUrl: https://github.com/shrewd-sage/BackloggdSync/releases/download/v0.1.0/BackloggdSync_v_0_1_0.pext
     Changelog:
       - First release as BackloggdSync, forked from Backloggd Status 0.3.0
       - One-time import of game links and status mappings from Backloggd Status
