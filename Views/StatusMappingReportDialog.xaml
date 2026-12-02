@@ -1,4 +1,4 @@
-<Window x:Class="BackloggdStatus.Views.StatusMappingReportDialog"
+<Window x:Class="BackloggdSync.Views.StatusMappingReportDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Status Mapping Report"

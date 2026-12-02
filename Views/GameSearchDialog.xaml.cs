@@ -2,7 +2,7 @@ using Playnite.SDK;
 using System.Collections.Generic;
 using System.Windows;
 
-namespace BackloggdStatus.Views
+namespace BackloggdSync.Views
 {
     public partial class GameSearchDialog : Window
     {

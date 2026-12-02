@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using System.Windows;
 
-namespace BackloggdStatus.Views
+namespace BackloggdSync.Views
 {
     public class StatusMappingPreviewRow
     {

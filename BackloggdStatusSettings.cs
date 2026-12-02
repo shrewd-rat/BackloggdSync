@@ -7,7 +7,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 
-namespace BackloggdStatus
+namespace BackloggdSync
 {
     public enum PlayedStatus
     {
@@ -57,6 +57,10 @@ namespace BackloggdStatus
         public bool AutoApplyStatusMappings { get; set; } = true;
         public bool SyncOnStartup { get; set; } = false;
         public bool IsDebugMode   { get; set; } = false;
+
+        // Set once the user has been offered (or there was nothing) to import links from the
+        // original "Backloggd Status" add-on, so the prompt never repeats.
+        public bool OriginalImportOffered { get; set; } = false;
     }
 
     public class BackloggdStatusSettingsViewModel : ObservableObject, ISettings

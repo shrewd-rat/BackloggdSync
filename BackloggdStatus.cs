@@ -12,14 +12,14 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 
-namespace BackloggdStatus
+namespace BackloggdSync
 {
     public class BackloggdStatus : GenericPlugin
     {
         private static readonly ILogger logger = LogManager.GetLogger();
 
         public BackloggdStatusSettingsViewModel Settings { get; set; }
-        public override Guid Id { get; } = Guid.Parse("228e1135-a326-4a8d-8ee9-edc1c61c0982");
+        public override Guid Id { get; } = Guid.Parse("bd710fba-7145-4a4a-b36c-247bf6f646b7");
         public BackloggdAPI backloggdAPI;
 
         internal static bool loggedIn;
@@ -33,7 +33,7 @@ namespace BackloggdStatus
 
         public BackloggdStatus(IPlayniteAPI api) : base(api)
         {
-            logger.Debug("BackloggdStatus constructor called.");
+            logger.Debug("BackloggdSync constructor called.");
 
             PlayniteApiProvider.Api = api;
 
@@ -48,7 +48,7 @@ namespace BackloggdStatus
 
             api.Database.Games.ItemUpdated += Games_ItemUpdated;
 
-            logger.Info("BackloggdStatus initialized.");
+            logger.Info("BackloggdSync initialized.");
         }
 
         // ────────────────────────────────────────────────────────────────────
@@ -57,6 +57,9 @@ namespace BackloggdStatus
 
         public override void OnApplicationStarted(OnApplicationStartedEventArgs args)
         {
+            WarnIfOriginalPluginActive();
+            OfferImportFromOriginal();
+
             if (Settings.Settings.SyncOnStartup)
                 Task.Run(() => SyncAll());
         }
@@ -69,6 +72,78 @@ namespace BackloggdStatus
         // NOTE: links used to be deleted in OnGameUninstalled, which silently dropped finished
         // (and then uninstalled) games out of sync. Links now survive uninstalls; entries for
         // games removed from the Playnite library entirely are cleaned up by SyncAll.
+
+        // ────────────────────────────────────────────────────────────────────
+        // Migration from the original "Backloggd Status" add-on (reubensinha)
+        // ────────────────────────────────────────────────────────────────────
+
+        internal static readonly Guid OriginalPluginId = Guid.Parse("228e1135-a326-4a8d-8ee9-edc1c61c0982");
+
+        private void WarnIfOriginalPluginActive()
+        {
+            try
+            {
+                if (PlayniteApi.Addons.Plugins.Any(p => p.Id == OriginalPluginId))
+                    PlayniteApi.Notifications.Add(new NotificationMessage(
+                        "BackloggdSync_original_active",
+                        "BackloggdSync: the original \"Backloggd Status\" add-on is also enabled. Both will push changes to Backloggd — disable one of them in Add-ons.",
+                        NotificationType.Info));
+            }
+            catch (Exception ex) { logger.Warn($"Could not check for the original add-on: {ex.Message}"); }
+        }
+
+        private void OfferImportFromOriginal()
+        {
+            if (Settings.Settings.OriginalImportOffered) return;
+
+            // Playnite stores each plugin's settings at <ExtensionsData>/<plugin id>/config.json
+            string path = Path.Combine(PlayniteApi.Paths.ExtensionsDataPath, OriginalPluginId.ToString(), "config.json");
+            if (!File.Exists(path)) return; // original never used — check again next start (cheap)
+
+            BackloggdStatusSettings original;
+            try
+            {
+                original = Playnite.SDK.Data.Serialization.FromJsonFile<BackloggdStatusSettings>(path);
+            }
+            catch (Exception ex)
+            {
+                logger.Warn($"Could not read the original add-on's settings at {path}: {ex.Message}");
+                return;
+            }
+
+            var toImport = (original?.BackloggdGamesList ?? new List<BackloggdGame>())
+                .Where(o => !string.IsNullOrEmpty(o.BackloggdUrl)
+                         && PlayniteApi.Database.Games.Get(o.GameId) != null
+                         && !Settings.Settings.BackloggdGamesList.Any(x => x.GameId == o.GameId))
+                .ToList();
+
+            Settings.Settings.OriginalImportOffered = true;
+            SavePluginSettings(Settings.Settings);
+            if (toImport.Count == 0) return;
+
+            bool importMappings = Settings.Settings.StatusMappings.Count == 0 && (original.StatusMappings?.Count ?? 0) > 0;
+            var answer = PlayniteApi.Dialogs.ShowMessage(
+                $"Found {toImport.Count} game(s) linked in the \"Backloggd Status\" add-on.\n\n" +
+                "Import those links into BackloggdSync so you don't have to link them again?" +
+                (importMappings ? "\n\nYour status mappings will be imported too." : ""),
+                "BackloggdSync", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (answer != MessageBoxResult.Yes) return;
+
+            Settings.Settings.BackloggdGamesList.AddRange(toImport);
+            if (importMappings)
+            {
+                Settings.Settings.StatusMappings = original.StatusMappings;
+                if ((original.PullStatusMappings?.Count ?? 0) > 0)
+                    Settings.Settings.PullStatusMappings = original.PullStatusMappings;
+                Settings.Settings.AutoApplyStatusMappings = original.AutoApplyStatusMappings;
+            }
+            SavePluginSettings(Settings.Settings);
+            logger.Info($"Imported {toImport.Count} link(s){(importMappings ? " and status mappings" : "")} from the original Backloggd Status add-on.");
+
+            PlayniteApi.Dialogs.ShowMessage(
+                $"Imported {toImport.Count} game link(s). If the original add-on is still installed, disable it so the two don't both update Backloggd.",
+                "BackloggdSync");
+        }
 
         private void Games_ItemUpdated(object sender, ItemUpdatedEventArgs<Game> e)
         {
@@ -184,7 +259,7 @@ namespace BackloggdStatus
 
                 if (candidates == null || candidates.Count == 0)
                 {
-                    PlayniteApi.Dialogs.ShowMessage("No status changes to pull.", "BackloggdStatus");
+                    PlayniteApi.Dialogs.ShowMessage("No status changes to pull.", "BackloggdSync");
                     return;
                 }
 
@@ -242,7 +317,7 @@ namespace BackloggdStatus
                 {
                     args.IsIndeterminate = true;
                     var sb = new StringBuilder();
-                    sb.AppendLine("BackloggdStatus Diagnostics");
+                    sb.AppendLine("BackloggdSync Diagnostics");
                     sb.AppendLine($"Generated: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
                     sb.AppendLine();
                     sb.AppendLine("=== Plugin ===");
@@ -276,7 +351,7 @@ namespace BackloggdStatus
                 {
                     var outPath = Path.Combine(GetPluginUserDataPath(), $"diagnostics_{DateTime.Now:yyyy-MM-dd_HH-mm}.txt");
                     File.WriteAllText(outPath, report);
-                    PlayniteApi.Dialogs.ShowMessage($"Diagnostics saved to:\n{outPath}", "BackloggdStatus");
+                    PlayniteApi.Dialogs.ShowMessage($"Diagnostics saved to:\n{outPath}", "BackloggdSync");
                     try { System.Diagnostics.Process.Start(GetPluginUserDataPath()); } catch { }
                 }
             };
@@ -301,7 +376,7 @@ namespace BackloggdStatus
             {
                 yield return new MainMenuItem
                 {
-                    MenuSection = "@BackloggdStatus",
+                    MenuSection = "@BackloggdSync",
                     Description = "Sign In",
                     Action = _ =>
                     {
@@ -315,7 +390,7 @@ namespace BackloggdStatus
             {
                 yield return new MainMenuItem
                 {
-                    MenuSection = "@BackloggdStatus",
+                    MenuSection = "@BackloggdSync",
                     Description = "Sign Out",
                     Action = _ =>
                     {
@@ -326,7 +401,7 @@ namespace BackloggdStatus
 
                 yield return new MainMenuItem
                 {
-                    MenuSection = "@BackloggdStatus",
+                    MenuSection = "@BackloggdSync",
                     Description = "Sync All",
                     Action = _ => PlayniteApi.Dialogs.ActivateGlobalProgress(
                         progress => SyncAll(progress),
@@ -336,7 +411,7 @@ namespace BackloggdStatus
 
             yield return new MainMenuItem
             {
-                MenuSection = "@BackloggdStatus",
+                MenuSection = "@BackloggdSync",
                 Description = "Clear Extension Data",
                 Action = _ =>
                 {
@@ -360,7 +435,7 @@ namespace BackloggdStatus
             {
                 yield return new GameMenuItem
                 {
-                    MenuSection = "BackloggdStatus",
+                    MenuSection = "BackloggdSync",
                     Description = "Sign In",
                     Action = _ =>
                     {
@@ -376,7 +451,7 @@ namespace BackloggdStatus
             {
                 yield return new GameMenuItem
                 {
-                    MenuSection = "BackloggdStatus",
+                    MenuSection = "BackloggdSync",
                     Description = "Link to Backloggd…",
                     Action = _ => LinkGame(playniteGame)
                 };
@@ -386,7 +461,7 @@ namespace BackloggdStatus
             // ── Linked game menu ─────────────────────────────────────────
             yield return new GameMenuItem
             {
-                MenuSection = "BackloggdStatus",
+                MenuSection = "BackloggdSync",
                 Description = "Refresh Status",
                 Action = _ =>
                 {
@@ -403,24 +478,24 @@ namespace BackloggdStatus
 
             yield return new GameMenuItem
             {
-                MenuSection = "BackloggdStatus",
+                MenuSection = "BackloggdSync",
                 Description = bg.BackloggdName   // label — no action
             };
 
-            yield return new GameMenuItem { MenuSection = "BackloggdStatus", Description = "-" };
+            yield return new GameMenuItem { MenuSection = "BackloggdSync", Description = "-" };
 
             yield return StatusToggle(bg, "Playing", bg.Playing);
             yield return StatusToggle(bg, "Backlog",  bg.Backlog);
             yield return StatusToggle(bg, "Wishlist", bg.Wishlist);
 
-            yield return new GameMenuItem { MenuSection = "BackloggdStatus", Description = "-" };
+            yield return new GameMenuItem { MenuSection = "BackloggdSync", Description = "-" };
 
             // ── Played-status submenu ────────────────────────────────────
             if (bg.Played.HasValue)
             {
                 yield return new GameMenuItem
                 {
-                    MenuSection = "BackloggdStatus | Played Status",
+                    MenuSection = "BackloggdSync | Played Status",
                     Description = "Remove Played Status",
                     // Opens the played-type modal, then clicks #unset-played-btn ("Mark as unplayed")
                     Action = _ => ChangeStatusFromMenu(bg, "Removing played status…", fresh =>
@@ -436,7 +511,7 @@ namespace BackloggdStatus
                 string psName = ps.ToString();
                 yield return new GameMenuItem
                 {
-                    MenuSection = "BackloggdStatus | Played Status",
+                    MenuSection = "BackloggdSync | Played Status",
                     Description = Check(isActive) + psName,
                     Action = _ => ChangeStatusFromMenu(bg, $"Setting {psName}…", fresh =>
                         fresh.Played == ps
@@ -445,11 +520,11 @@ namespace BackloggdStatus
                 };
             }
 
-            yield return new GameMenuItem { MenuSection = "BackloggdStatus", Description = "-" };
+            yield return new GameMenuItem { MenuSection = "BackloggdSync", Description = "-" };
 
             yield return new GameMenuItem
             {
-                MenuSection = "BackloggdStatus",
+                MenuSection = "BackloggdSync",
                 Description = "Open on Backloggd",
                 Action = _ =>
                 {
@@ -460,14 +535,14 @@ namespace BackloggdStatus
 
             yield return new GameMenuItem
             {
-                MenuSection = "BackloggdStatus",
+                MenuSection = "BackloggdSync",
                 Description = "Link to Backloggd…",
                 Action = _ => LinkGame(playniteGame)
             };
 
             yield return new GameMenuItem
             {
-                MenuSection = "BackloggdStatus",
+                MenuSection = "BackloggdSync",
                 Description = "Unlink from Backloggd",
                 Action = _ =>
                 {
@@ -485,7 +560,7 @@ namespace BackloggdStatus
         {
             return new GameMenuItem
             {
-                MenuSection = "BackloggdStatus",
+                MenuSection = "BackloggdSync",
                 Description = Check(isActive) + statusName,
                 // The menu shows a checkmark from the saved state, so clicking means "make it the
                 // opposite of what you see". Decide against the live state, not the saved one —
@@ -541,7 +616,7 @@ namespace BackloggdStatus
                 return;
             if (updated == null)
                 PlayniteApi.Notifications.Add(new NotificationMessage(
-                    $"BackloggdStatus_fail_{bg.GameId}",
+                    $"BackloggdSync_fail_{bg.GameId}",
                     $"Backloggd: couldn't update \"{bg.BackloggdName}\". Check that you're signed in; details are in extensions.log.",
                     NotificationType.Error));
             else
@@ -605,7 +680,7 @@ namespace BackloggdStatus
             {
                 PlayniteApi.Dialogs.ShowMessage(
                     $"No Backloggd results found for \"{playniteGame.Name}\".",
-                    "BackloggdStatus");
+                    "BackloggdSync");
                 return;
             }
 

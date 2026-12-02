@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace BackloggdStatus
+namespace BackloggdSync
 {
     public class StatusMappingOperation
     {

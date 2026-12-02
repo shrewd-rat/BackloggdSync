@@ -8,7 +8,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 
-namespace BackloggdStatus
+namespace BackloggdSync
 {
     public class TestResult
     {
@@ -449,7 +449,7 @@ namespace BackloggdStatus
                 var lines = new List<string>();
 
                 lines.Add("══════════════════════════════════════════════════════");
-                lines.Add("  BackloggdStatus Integration Test Run");
+                lines.Add("  BackloggdSync Integration Test Run");
                 lines.Add($"  {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
                 lines.Add($"  Test game:    {TestGameUrl}");
                 lines.Add($"  Search query: \"{TestSearchQuery}\"");

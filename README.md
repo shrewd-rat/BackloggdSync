@@ -1,6 +1,10 @@
-# Backloggd Status
+# BackloggdSync
 
-A [Playnite](https://playnite.link/) extension that lets you view and update your [Backloggd](https://backloggd.com/) game statuses directly from within Playnite.
+A [Playnite](https://playnite.link/) extension that syncs your library with [Backloggd](https://backloggd.com/): view and update your game statuses directly from within Playnite.
+
+BackloggdSync started as a fork of [Backloggd Status](https://github.com/reubensinha/PlayniteBackloggdStatus) by reubensinha (MIT). It's a separate add-on with its own ID, so the two can't conflict — but you should only keep one of them enabled. On first start, BackloggdSync offers to import your existing game links and status mappings from Backloggd Status.
+
+> **Not affiliated with Backloggd.** Backloggd has no public API; this add-on works by using the website in a hidden browser signed in as you.
 
 ## Screenshots
 
@@ -29,27 +33,27 @@ A [Playnite](https://playnite.link/) extension that lets you view and update you
 ### From the Playnite Addon Browser (recommended)
 
 1. Open Playnite and go to **Main Menu → Add-ons…**
-2. Search for **Backloggd Status** under the Generic section.
+2. Search for **BackloggdSync** under the Generic section.
 3. Click **Install**.
 
 ### Manual install
 
-1. Download the `.pext` file from the [Releases](https://github.com/reubensinha/PlayniteBackloggdStatus/releases) page.
+1. Download the `.pext` file from the [Releases](https://github.com/YOUR_GITHUB_USER/BackloggdSync/releases) page.
 2. Drag the file onto the Playnite window, or open it with Playnite, to install.
 
 ## Getting Started
 
 ### 1. Sign in
 
-Open the extension settings (**Main Menu → Extensions → Backloggd Status**) and click **Sign In**. A browser window will open — log into your Backloggd account and the window will close automatically.
+Open the extension settings (**Main Menu → Extensions → BackloggdSync**) and click **Sign In**. A browser window will open — log into your Backloggd account and the window will close automatically.
 
 ### 2. Link a game to Backloggd
 
-Right-click any game in your library and choose **BackloggdStatus → Link to Backloggd…**. A search dialog will appear with results from Backloggd. Select the correct entry to link it.
+Right-click any game in your library and choose **BackloggdSync → Link to Backloggd…**. A search dialog will appear with results from Backloggd. Select the correct entry to link it.
 
 ### 3. Update status
 
-Right-click a linked game and use the **BackloggdStatus** submenu to set or change its status. Status changes are applied to Backloggd in real time (allow a few seconds for each change).
+Right-click a linked game and use the **BackloggdSync** submenu to set or change its status. Status changes are applied to Backloggd in real time (allow a few seconds for each change).
 
 ## Playnite Completion status syncing
 
@@ -87,13 +91,13 @@ Update these four places in sync when releasing a new version (`X.Y.Z`):
 | --- | --- | --- |
 | [Properties/AssemblyInfo.cs](Properties/AssemblyInfo.cs) | `AssemblyVersion` and `AssemblyFileVersion` | `0.2.2.0` |
 | [extension.yaml](extension.yaml) | `Version` | `0.2.2` |
-| [manifests/Generic_BackloggdStatus.yaml](manifests/Generic_BackloggdStatus.yaml) | New `Packages` entry (top of list) | see existing entries |
+| [manifests/Generic_BackloggdSync.yaml](manifests/Generic_BackloggdSync.yaml) | New `Packages` entry (top of list) | see existing entries |
 
 After merging to master:
 
 1. Build Release with MSBuild.
-2. Zip the `bin/Release` output as `BackloggdStatus_v_X_Y_Z.pext` and upload it as a GitHub Release tagged `vX.Y.Z`.
-3. Update the `PackageUrl` in `Generic_BackloggdStatus.yaml` to match the release URL, then push to master.
+2. Zip the `bin/Release` output as `BackloggdSync_v_X_Y_Z.pext` and upload it as a GitHub Release tagged `vX.Y.Z`.
+3. Update the `PackageUrl` in `Generic_BackloggdSync.yaml` to match the release URL, then push to master.
 
 ## Contributing
 

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 
-namespace BackloggdStatus.Views
+namespace BackloggdSync.Views
 {
     public partial class TestResultsDialog : Window
     {

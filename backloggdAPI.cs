@@ -8,7 +8,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace BackloggdStatus
+namespace BackloggdSync
 {
     public class BackloggdAPI
     {

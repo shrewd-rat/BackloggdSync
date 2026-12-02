@@ -5,11 +5,11 @@ using System.Runtime.InteropServices;
 // General Information about an assembly is controlled through the following
 // set of attributes. Change these attribute values to modify the information
 // associated with an assembly.
-[assembly: AssemblyTitle("BackloggdStatus")]
+[assembly: AssemblyTitle("BackloggdSync")]
 [assembly: AssemblyDescription("")]
 [assembly: AssemblyConfiguration("")]
 [assembly: AssemblyCompany("")]
-[assembly: AssemblyProduct("BackloggdStatus")]
+[assembly: AssemblyProduct("BackloggdSync")]
 [assembly: AssemblyCopyright("Copyright ©  2019")]
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
@@ -20,7 +20,7 @@ using System.Runtime.InteropServices;
 [assembly: ComVisible(false)]
 
 // The following GUID is for the ID of the typelib if this project is exposed to COM
-[assembly: Guid("228e1135-a326-4a8d-8ee9-edc1c61c0982")]
+[assembly: Guid("bd710fba-7145-4a4a-b36c-247bf6f646b7")]
 
 // Version information for an assembly consists of the following four values:
 //

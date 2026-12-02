@@ -2,7 +2,7 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 
-namespace BackloggdStatus
+namespace BackloggdSync
 {
     public partial class BackloggdStatusSettingsView : UserControl
     {
