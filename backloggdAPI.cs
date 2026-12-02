@@ -77,8 +77,32 @@ namespace BackloggdStatus
             { "Playing",  "1" }
         };
 
+        // Status-button container class for each quick toggle (used to verify a click took effect)
+        private readonly Dictionary<string, string> quickToggleContainer = new Dictionary<string, string>
+        {
+            { "Wishlist", "wishlist-btn-container" },
+            { "Backlog",  "backlog-btn-container" },
+            { "Playing",  "playing-btn-container" }
+        };
+
         // ── Callback wired by the plugin to display username in settings ─────
         public Action<string> OnUsernameResolved { get; set; }
+
+        // ── Exclusive access to the shared offscreen webView ─────────────────
+        // Every operation navigates and clicks in the same hidden browser. If two run at once
+        // (startup sync + auto-push + a menu action) one reads or clicks on the other's page.
+        // Callers wrap each logical operation (e.g. refresh → toggle → refresh) in Exclusive().
+        // Not re-entrant: never call Exclusive() from inside another Exclusive().
+        private readonly SemaphoreSlim webViewGate = new SemaphoreSlim(1, 1);
+
+        public T Exclusive<T>(Func<T> work)
+        {
+            webViewGate.Wait();
+            try { return work(); }
+            finally { webViewGate.Release(); }
+        }
+
+        public void Exclusive(Action work) => Exclusive<object>(() => { work(); return null; });
 
         public BackloggdAPI(IWebView webView)
         {
@@ -99,7 +123,7 @@ namespace BackloggdStatus
                 var url = view.GetCurrentAddress();
                 if (!string.IsNullOrEmpty(url) && !url.EndsWith("sign_in"))
                 {
-                    bool ok = await Task.Run(() => IsUserLoggedIn()).ConfigureAwait(false);
+                    bool ok = await Task.Run(() => Exclusive(() => IsUserLoggedIn())).ConfigureAwait(false);
                     if (ok)
                     {
                         view.LoadingChanged -= handler;
@@ -249,6 +273,15 @@ namespace BackloggdStatus
         // Game status write
         // ────────────────────────────────────────────────────────────────────
 
+        /// <summary>
+        /// Synchronous wrapper for <see cref="ToggleStatusAsync"/>. Safe to call from a
+        /// background thread (global progress actions, Task.Run) — never from the UI thread.
+        /// </summary>
+        public void SetStatus(string gameURL, string status, bool playedAlreadySet = false)
+        {
+            ToggleStatusAsync(gameURL, status, playedAlreadySet).GetAwaiter().GetResult();
+        }
+
         public async Task ToggleStatusAsync(string gameURL, string status, bool playedAlreadySet = false)
         {
             // Modal operations (played sub-types, unset) require a fresh page load — Backloggd's
@@ -263,6 +296,12 @@ namespace BackloggdStatus
 
             bool isPlayedSubType = !buttonIndexMap.ContainsKey(status) && status != "unset-played-btn";
 
+            // Quick toggles flip whatever state the page currently shows — record it so we can
+            // confirm the click actually flipped it instead of sleeping and hoping.
+            bool? quickWasOn = null;
+            if (quickToggleContainer.TryGetValue(status, out string container))
+                quickWasOn = EvaluateBool($"document.querySelector('.{container}.btn-play-fill') !== null");
+
             if (isPlayedSubType && !playedAlreadySet)
             {
                 // From unset: button[0] sets Completed immediately with no modal.
@@ -271,7 +310,7 @@ namespace BackloggdStatus
 
                 if (status == "completed")
                 {
-                    Thread.Sleep(1000);
+                    ConfirmOrFallback(PlayedStateExpr("completed"), status, fallbackMs: 1000);
                     return;
                 }
 
@@ -283,8 +322,32 @@ namespace BackloggdStatus
             string script = GenerateStatusToggleScript(status);
             await ExecuteScriptAsync(script).ConfigureAwait(false);
 
-            // Quick toggles need one Turbo Stream round-trip (~1s); modal ops need two (~1.5s).
-            Thread.Sleep(isModalOp ? 1500 : 1000);
+            // Wait until the page reflects the change (the Turbo Stream response has been applied,
+            // so Backloggd accepted it). Falls back to the old fixed delay if the check times out.
+            string confirmExpr;
+            if (quickWasOn.HasValue)
+                confirmExpr = $"(document.querySelector('.{container}.btn-play-fill') !== null) === {(quickWasOn.Value ? "false" : "true")}";
+            else if (status == "unset-played-btn")
+                confirmExpr = "document.querySelector('.played-btn-container.btn-play-fill') === null";
+            else
+                confirmExpr = PlayedStateExpr(status);
+
+            ConfirmOrFallback(confirmExpr, status, fallbackMs: isModalOp ? 1500 : 1000);
+        }
+
+        private static string PlayedStateExpr(string playType) =>
+            $"document.querySelector('.played-btn-container.btn-play-fill button[play_type=\"{playType}\"]') !== null";
+
+        private void ConfirmOrFallback(string jsCondition, string status, int fallbackMs)
+        {
+            if (WaitForCondition(jsCondition, maxAttempts: 40, delayMs: 250))
+            {
+                logger.Debug($"ToggleStatus('{status}'): change confirmed on page.");
+                return;
+            }
+            logger.Warn($"ToggleStatus('{status}'): could not confirm the change on the page within 10s — " +
+                        "Backloggd may have rejected it or its HTML changed. The follow-up refresh will show the real state.");
+            Thread.Sleep(fallbackMs);
         }
 
         private string GenerateStatusToggleScript(string status)
@@ -424,28 +487,40 @@ namespace BackloggdStatus
         /// </summary>
         private bool WaitForElement(string cssSelector, int maxAttempts = 30, int delayMs = 500)
         {
+            return WaitForCondition($"document.querySelector('{cssSelector}') !== null", maxAttempts, delayMs);
+        }
+
+        /// <summary>
+        /// Polls a JavaScript boolean expression until it is true, or gives up after
+        /// <paramref name="maxAttempts"/> * <paramref name="delayMs"/> ms.
+        /// </summary>
+        private bool WaitForCondition(string jsExpression, int maxAttempts = 30, int delayMs = 500)
+        {
             for (int i = 0; i < maxAttempts; i++)
             {
-                try
+                if (EvaluateBool(jsExpression))
                 {
-                    var r = webView.EvaluateScriptAsync(
-                        $"document.querySelector('{cssSelector}') !== null"
-                    ).GetAwaiter().GetResult();
-
-                    if (r?.Result is true)
-                    {
-                        logger.Debug($"WaitForElement('{cssSelector}'): found after {i + 1} poll(s) ({(i + 1) * delayMs}ms)");
-                        return true;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    logger.Warn($"WaitForElement poll failed: {ex.Message}");
+                    logger.Debug($"WaitForCondition({jsExpression}): true after {i + 1} poll(s) ({(i + 1) * delayMs}ms)");
+                    return true;
                 }
                 Thread.Sleep(delayMs);
             }
-            logger.Warn($"WaitForElement('{cssSelector}'): timed out after {maxAttempts * delayMs}ms");
+            logger.Warn($"WaitForCondition({jsExpression}): timed out after {maxAttempts * delayMs}ms");
             return false;
+        }
+
+        private bool EvaluateBool(string jsExpression)
+        {
+            try
+            {
+                var r = webView.EvaluateScriptAsync(jsExpression).GetAwaiter().GetResult();
+                return r?.Result is true;
+            }
+            catch (Exception ex)
+            {
+                logger.Warn($"EvaluateBool failed: {ex.Message}");
+                return false;
+            }
         }
 
         public string RunConnectivityDiagnostics()

@@ -24,8 +24,6 @@ namespace BackloggdStatus
 
         internal static bool loggedIn;
 
-        private readonly SemaphoreSlim autoStatusSyncLock = new SemaphoreSlim(1, 1);
-
         // Games whose CompletionStatusId was just written by a pull operation — the resulting
         // ItemUpdated event must be ignored by the automatic push handler, or a pull would
         // immediately trigger a push back to Backloggd (possibly undoing the pull if the push
@@ -46,7 +44,7 @@ namespace BackloggdStatus
             backloggdAPI = new BackloggdAPI(backgroundView);
             backloggdAPI.OnUsernameResolved = name => Settings.UpdateUsername(name);
 
-            backloggdAPI.IsUserLoggedIn();
+            backloggdAPI.Exclusive(() => backloggdAPI.IsUserLoggedIn());
 
             api.Database.Games.ItemUpdated += Games_ItemUpdated;
 
@@ -68,11 +66,9 @@ namespace BackloggdStatus
             PlayniteApi.Database.Games.ItemUpdated -= Games_ItemUpdated;
         }
 
-        public override void OnGameUninstalled(OnGameUninstalledEventArgs args)
-        {
-            Settings.Settings.BackloggdGamesList.RemoveAll(x => x.GameId == args.Game.Id);
-            SavePluginSettings(Settings.Settings);
-        }
+        // NOTE: links used to be deleted in OnGameUninstalled, which silently dropped finished
+        // (and then uninstalled) games out of sync. Links now survive uninstalls; entries for
+        // games removed from the Playnite library entirely are cleaned up by SyncAll.
 
         private void Games_ItemUpdated(object sender, ItemUpdatedEventArgs<Game> e)
         {
@@ -103,15 +99,10 @@ namespace BackloggdStatus
             }
             if (pending.Count == 0) return;
 
-            Task.Run(async () =>
+            Task.Run(() =>
             {
-                await autoStatusSyncLock.WaitAsync().ConfigureAwait(false);
-                try
-                {
-                    foreach (var p in pending)
-                        await ApplyStatusMappingAsync(p.Game, p.Mapping).ConfigureAwait(false);
-                }
-                finally { autoStatusSyncLock.Release(); }
+                foreach (var p in pending)
+                    backloggdAPI.Exclusive(() => ApplyStatusMapping(p.Game, p.Mapping));
             });
         }
 
@@ -133,7 +124,7 @@ namespace BackloggdStatus
             {
                 using (var v = PlayniteApi.WebViews.CreateView(500, 500))
                     backloggdAPI.Login(v);
-                backloggdAPI.IsUserLoggedIn();
+                backloggdAPI.Exclusive(() => backloggdAPI.IsUserLoggedIn());
             };
 
             Settings.OnSignOutRequested = () =>
@@ -172,7 +163,7 @@ namespace BackloggdStatus
 
                 List<Views.StatusMappingReportRow> report = null;
                 PlayniteApi.Dialogs.ActivateGlobalProgress(
-                    async args => report = await ApplyPushCandidatesAsync(candidates, args),
+                    args => report = ApplyPushCandidates(candidates, args),
                     new GlobalProgressOptions("Applying status mappings…", cancelable: true));
 
                 if (Settings.Settings.IsDebugMode && report != null && report.Count > 0)
@@ -277,7 +268,7 @@ namespace BackloggdStatus
                     sb.AppendLine($"Exists:        {File.Exists(logPath)}");
                     sb.AppendLine();
                     sb.AppendLine("=== Backloggd Connectivity ===");
-                    sb.AppendLine(backloggdAPI.RunConnectivityDiagnostics());
+                    sb.AppendLine(backloggdAPI.Exclusive(() => backloggdAPI.RunConnectivityDiagnostics()));
                     report = sb.ToString();
                 }, new GlobalProgressOptions("Collecting diagnostics…", cancelable: false));
 
@@ -316,7 +307,7 @@ namespace BackloggdStatus
                     {
                         using (var v = PlayniteApi.WebViews.CreateView(500, 500))
                             backloggdAPI.Login(v);
-                        backloggdAPI.IsUserLoggedIn();
+                        backloggdAPI.Exclusive(() => backloggdAPI.IsUserLoggedIn());
                     }
                 };
             }
@@ -375,7 +366,7 @@ namespace BackloggdStatus
                     {
                         using (var v = PlayniteApi.WebViews.CreateView(500, 500))
                             backloggdAPI.Login(v);
-                        backloggdAPI.IsUserLoggedIn();
+                        backloggdAPI.Exclusive(() => backloggdAPI.IsUserLoggedIn());
                     }
                 };
                 yield break;
@@ -403,7 +394,7 @@ namespace BackloggdStatus
                     var r = PlayniteApi.Dialogs.ActivateGlobalProgress(progress =>
                     {
                         progress.IsIndeterminate = true;
-                        updated = backloggdAPI.RefreshStatus(bg);
+                        updated = backloggdAPI.Exclusive(() => backloggdAPI.RefreshStatus(bg));
                     }, new GlobalProgressOptions("Refreshing status…", cancelable: true));
                     if (!r.Canceled)
                         ReplaceGame(bg, updated);
@@ -431,19 +422,11 @@ namespace BackloggdStatus
                 {
                     MenuSection = "BackloggdStatus | Played Status",
                     Description = "Remove Played Status",
-                    Action = _ =>
-                    {
-                        BackloggdGame updated = null;
-                        var r = PlayniteApi.Dialogs.ActivateGlobalProgress(async progress =>
-                        {
-                            progress.IsIndeterminate = true;
-                            // Opens the played-type modal, then clicks #unset-played-btn ("Mark as unplayed")
-                            await backloggdAPI.ToggleStatusAsync(bg.BackloggdUrl, "unset-played-btn", playedAlreadySet: true);
-                            updated = backloggdAPI.RefreshStatus(bg);
-                        }, new GlobalProgressOptions("Removing played status…", cancelable: true));
-                        if (!r.Canceled)
-                            ReplaceGame(bg, updated);
-                    }
+                    // Opens the played-type modal, then clicks #unset-played-btn ("Mark as unplayed")
+                    Action = _ => ChangeStatusFromMenu(bg, "Removing played status…", fresh =>
+                        fresh.Played.HasValue
+                            ? new[] { new StatusMappingOperation { Status = "unset-played-btn", PlayedAlreadySet = true } }
+                            : new StatusMappingOperation[0])
                 };
             }
 
@@ -455,18 +438,10 @@ namespace BackloggdStatus
                 {
                     MenuSection = "BackloggdStatus | Played Status",
                     Description = Check(isActive) + psName,
-                    Action = _ =>
-                    {
-                        BackloggdGame updated = null;
-                        var r = PlayniteApi.Dialogs.ActivateGlobalProgress(async progress =>
-                        {
-                            progress.IsIndeterminate = true;
-                            await backloggdAPI.ToggleStatusAsync(bg.BackloggdUrl, psName.ToLower(), bg.Played.HasValue);
-                            updated = backloggdAPI.RefreshStatus(bg);
-                        }, new GlobalProgressOptions($"Setting {psName}…", cancelable: true));
-                        if (!r.Canceled)
-                            ReplaceGame(bg, updated);
-                    }
+                    Action = _ => ChangeStatusFromMenu(bg, $"Setting {psName}…", fresh =>
+                        fresh.Played == ps
+                            ? new StatusMappingOperation[0]
+                            : new[] { new StatusMappingOperation { Status = psName.ToLower(), PlayedAlreadySet = fresh.Played.HasValue } })
                 };
             }
 
@@ -512,19 +487,65 @@ namespace BackloggdStatus
             {
                 MenuSection = "BackloggdStatus",
                 Description = Check(isActive) + statusName,
-                Action = _ =>
-                {
-                    BackloggdGame updated = null;
-                    var r = PlayniteApi.Dialogs.ActivateGlobalProgress(async args =>
-                    {
-                        args.IsIndeterminate = true;
-                        await backloggdAPI.ToggleStatusAsync(bg.BackloggdUrl, statusName);
-                        updated = backloggdAPI.RefreshStatus(bg);
-                    }, new GlobalProgressOptions($"Setting {statusName}…", cancelable: true));
-                    if (!r.Canceled)
-                        ReplaceGame(bg, updated);
-                }
+                // The menu shows a checkmark from the saved state, so clicking means "make it the
+                // opposite of what you see". Decide against the live state, not the saved one —
+                // otherwise a stale cache makes the click toggle the wrong way.
+                Action = _ => ChangeStatusFromMenu(bg, $"Setting {statusName}…", fresh =>
+                    GetQuickStatus(fresh, statusName) == !isActive
+                        ? new StatusMappingOperation[0]
+                        : new[] { new StatusMappingOperation { Status = statusName } })
             };
+        }
+
+        private static bool GetQuickStatus(BackloggdGame g, string statusName)
+        {
+            switch (statusName)
+            {
+                case "Playing":  return g.Playing;
+                case "Backlog":  return g.Backlog;
+                case "Wishlist": return g.Wishlist;
+                default: throw new ArgumentException($"Not a quick-toggle status: {statusName}");
+            }
+        }
+
+        /// <summary>
+        /// Runs a user-initiated status change: re-reads the live Backloggd state, decides which
+        /// clicks are needed against that state, applies them, and stores the result — all while
+        /// holding exclusive use of the hidden browser.
+        /// </summary>
+        private void ChangeStatusFromMenu(BackloggdGame bg, string progressText,
+            Func<BackloggdGame, IList<StatusMappingOperation>> plan)
+        {
+            BackloggdGame updated = null;
+            var r = PlayniteApi.Dialogs.ActivateGlobalProgress(progress =>
+            {
+                progress.IsIndeterminate = true;
+                updated = backloggdAPI.Exclusive(() =>
+                {
+                    var fresh = backloggdAPI.RefreshStatus(bg);
+                    if (fresh == null) return null;
+
+                    var ops = plan(fresh);
+                    if (ops.Count == 0)
+                    {
+                        logger.Debug($"'{bg.BackloggdName}': already in the requested state on Backloggd — nothing to click.");
+                        return fresh;
+                    }
+                    foreach (var op in ops)
+                        backloggdAPI.SetStatus(bg.BackloggdUrl, op.Status, op.PlayedAlreadySet);
+                    return backloggdAPI.RefreshStatus(bg);
+                });
+            }, new GlobalProgressOptions(progressText, cancelable: true));
+
+            if (r.Canceled)
+                return;
+            if (updated == null)
+                PlayniteApi.Notifications.Add(new NotificationMessage(
+                    $"BackloggdStatus_fail_{bg.GameId}",
+                    $"Backloggd: couldn't update \"{bg.BackloggdName}\". Check that you're signed in; details are in extensions.log.",
+                    NotificationType.Error));
+            else
+                ReplaceGame(bg, updated);
         }
 
         private void ReplaceGame(BackloggdGame old, BackloggdGame updated)
@@ -562,7 +583,8 @@ namespace BackloggdStatus
                     logger.Info($"Removed stale entry for game ID {bg.GameId}.");
                     continue;
                 }
-                ReplaceGame(bg, backloggdAPI.RefreshStatus(bg));
+                // Lock per game (not for the whole loop) so menu actions can slip in between games
+                ReplaceGame(bg, backloggdAPI.Exclusive(() => backloggdAPI.RefreshStatus(bg)));
             }
             SavePluginSettings(Settings.Settings);
             logger.Info("SyncAll complete.");
@@ -574,7 +596,7 @@ namespace BackloggdStatus
             var searchResult = PlayniteApi.Dialogs.ActivateGlobalProgress(args =>
             {
                 args.IsIndeterminate = true;
-                results = backloggdAPI.SearchGames(playniteGame.Name);
+                results = backloggdAPI.Exclusive(() => backloggdAPI.SearchGames(playniteGame.Name));
             }, new GlobalProgressOptions($"Searching for \"{playniteGame.Name}\"…", cancelable: true));
 
             if (searchResult.Canceled) return;
@@ -598,7 +620,7 @@ namespace BackloggdStatus
                 PlayniteApi.Dialogs.ActivateGlobalProgress(args =>
                 {
                     args.IsIndeterminate = true;
-                    linked = backloggdAPI.GetGameFromURL(dialog.Result.Url, playniteGame.Id);
+                    linked = backloggdAPI.Exclusive(() => backloggdAPI.GetGameFromURL(dialog.Result.Url, playniteGame.Id));
                 }, new GlobalProgressOptions($"Fetching \"{dialog.Result.Title}\"…"));
 
                 if (linked != null)
@@ -611,27 +633,43 @@ namespace BackloggdStatus
             }
         }
 
-        private async Task ApplyStatusMappingAsync(BackloggdGame bg, CompletionStatusMapping mapping)
+        /// <summary>
+        /// Pushes one mapping to Backloggd. Caller must hold backloggdAPI.Exclusive().
+        /// Returns the game's state after the push (or the input if it failed).
+        /// </summary>
+        private BackloggdGame ApplyStatusMapping(BackloggdGame bg, CompletionStatusMapping mapping)
         {
-            var ops = StatusMappingResolver.ComputeOperations(bg, mapping);
-            if (ops.Count == 0)
-            {
-                logger.Debug($"Skipping status mapping push for '{bg.BackloggdName}' — already matches the mapped state.");
-                return;
-            }
-
             try
             {
+                // Status buttons are toggles: compute clicks from the LIVE state, not the saved
+                // copy, or a change made on the website since the last sync gets flipped back.
+                var fresh = backloggdAPI.RefreshStatus(bg);
+                if (fresh == null)
+                {
+                    logger.Warn($"Status mapping push for '{bg.BackloggdName}' skipped — could not read its current Backloggd state.");
+                    return bg;
+                }
+
+                var ops = StatusMappingResolver.ComputeOperations(fresh, mapping);
+                if (ops.Count == 0)
+                {
+                    logger.Debug($"Skipping status mapping push for '{bg.BackloggdName}' — already matches the mapped state.");
+                    ReplaceGame(bg, fresh);
+                    return fresh;
+                }
+
                 foreach (var op in ops)
-                    await backloggdAPI.ToggleStatusAsync(bg.BackloggdUrl, op.Status, op.PlayedAlreadySet).ConfigureAwait(false);
+                    backloggdAPI.SetStatus(bg.BackloggdUrl, op.Status, op.PlayedAlreadySet);
 
                 var updated = backloggdAPI.RefreshStatus(bg);
                 ReplaceGame(bg, updated);
                 logger.Info($"Synced completion status change for '{bg.BackloggdName}' -> {ops.Count} operation(s) applied.");
+                return updated ?? bg;
             }
             catch (Exception ex)
             {
                 logger.Error($"Status mapping push failed for GameId={bg.GameId}: {ex.Message}");
+                return bg;
             }
         }
 
@@ -680,12 +718,10 @@ namespace BackloggdStatus
             return candidates;
         }
 
-        private async Task<List<Views.StatusMappingReportRow>> ApplyPushCandidatesAsync(List<PendingMapping> candidates, GlobalProgressActionArgs args)
+        private List<Views.StatusMappingReportRow> ApplyPushCandidates(List<PendingMapping> candidates, GlobalProgressActionArgs args)
         {
             var report = new List<Views.StatusMappingReportRow>();
 
-            await autoStatusSyncLock.WaitAsync().ConfigureAwait(false);
-            try
             {
                 args.ProgressMaxValue = candidates.Count;
                 for (int i = 0; i < candidates.Count; i++)
@@ -697,8 +733,9 @@ namespace BackloggdStatus
                     args.Text = $"Applying mapping to {bg.BackloggdName} ({i + 1}/{candidates.Count})…";
 
                     string oldSummary = BackloggdStatusSettingsViewModel.BuildStatusSummary(bg);
-                    await ApplyStatusMappingAsync(bg, mapping).ConfigureAwait(false);
-                    string newSummary = BackloggdStatusSettingsViewModel.BuildStatusSummary(bg);
+                    // Previously the summary was read from the old object, so the report never showed a change
+                    var after = backloggdAPI.Exclusive(() => ApplyStatusMapping(bg, mapping));
+                    string newSummary = BackloggdStatusSettingsViewModel.BuildStatusSummary(after);
 
                     report.Add(new Views.StatusMappingReportRow
                     {
@@ -710,7 +747,6 @@ namespace BackloggdStatus
                 }
                 logger.Info($"Apply Status Mappings complete — {report.Count} game(s) processed.");
             }
-            finally { autoStatusSyncLock.Release(); }
 
             return report;
         }
@@ -743,7 +779,7 @@ namespace BackloggdStatus
                 var playniteGame = PlayniteApi.Database.Games.FirstOrDefault(g => g.Id == bg.GameId);
                 if (playniteGame == null || string.IsNullOrEmpty(bg.BackloggdUrl)) continue;
 
-                var refreshed = backloggdAPI.RefreshStatus(bg);
+                var refreshed = backloggdAPI.Exclusive(() => backloggdAPI.RefreshStatus(bg));
                 if (refreshed == null) continue;
 
                 var sourceStatus = StatusMappingResolver.ResolvePullSourceStatus(refreshed);
