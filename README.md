@@ -87,7 +87,7 @@ To sync the other direction, use **Pull from Backloggd**: map each Backloggd sta
 
 | Branch | Purpose |
 | --- | --- |
-| `main` | Released code only. Every commit on `main` is a tagged release. |
+| `master` | Released code only. Every commit on `master` is a tagged release. |
 | `dev` | Day-to-day work. Feature branches (e.g. `feature/playtime`) branch off `dev` and merge back into it. |
 
 ### Versioning
@@ -103,10 +103,10 @@ The version lives in **one place**: the `Version:` line in [extension.yaml](exte
 ### Releasing `X.Y.Z`
 
 1. On `dev`: set `Version: X.Y.Z` in `extension.yaml` and add a new entry at the top of `Packages` in [manifests/Generic_BackloggdSync.yaml](manifests/Generic_BackloggdSync.yaml) (version, date, changelog, `PackageUrl` ending in `vX.Y.Z/BackloggdSync_v_X_Y_Z.pext`). Commit.
-2. Merge `dev` into `main` (pull request on GitHub).
-3. Tag the merge on `main` and push the tag:
+2. Merge `dev` into `master` (pull request on GitHub).
+3. Tag the merge on `master` and push the tag:
    ```
-   git checkout main && git pull
+   git checkout master && git pull
    git tag -a vX.Y.Z -m "BackloggdSync X.Y.Z"
    git push origin vX.Y.Z
    ```
