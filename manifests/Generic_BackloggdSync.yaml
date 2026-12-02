@@ -1,11 +1,11 @@
 AddonId: BackloggdSync_bd710fba-7145-4a4a-b36c-247bf6f646b7
 Packages:
-  - Version: 0.1.0
+  - Version: 0.4.0
     RequiredApiVersion: 6.11.0
     ReleaseDate: YYYY-MM-DD
-    PackageUrl: https://github.com/shrewd-sage/BackloggdSync/releases/download/v0.1.0/BackloggdSync_v_0_1_0.pext
+    PackageUrl: https://github.com/shrewd-sage/BackloggdSync/releases/download/v0.4.0/BackloggdSync_v_0_4_0.pext
     Changelog:
-      - First release as BackloggdSync, forked from Backloggd Status 0.3.0
+      - First release as BackloggdSync, continuing from Backloggd Status 0.3.0
       - One-time import of game links and status mappings from Backloggd Status
       - Fix status changes flipping the wrong way when the saved state was out of date
       - Fix overlapping syncs reading or clicking the wrong game

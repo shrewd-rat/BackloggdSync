@@ -83,21 +83,34 @@ To sync the other direction, use **Pull from Backloggd**: map each Backloggd sta
 
 ## Development
 
-### Bumping the version
+### Branches
 
-Update these four places in sync when releasing a new version (`X.Y.Z`):
+| Branch | Purpose |
+| --- | --- |
+| `main` | Released code only. Every commit on `main` is a tagged release. |
+| `dev` | Day-to-day work. Feature branches (e.g. `feature/playtime`) branch off `dev` and merge back into it. |
 
-| File | Field | Example value |
-| --- | --- | --- |
-| [Properties/AssemblyInfo.cs](Properties/AssemblyInfo.cs) | `AssemblyVersion` and `AssemblyFileVersion` | `0.2.2.0` |
-| [extension.yaml](extension.yaml) | `Version` | `0.2.2` |
-| [manifests/Generic_BackloggdSync.yaml](manifests/Generic_BackloggdSync.yaml) | New `Packages` entry (top of list) | see existing entries |
+### Versioning
 
-After merging to master:
+Versions use `MAJOR.MINOR.PATCH` (e.g. `0.4.0`) and continue from the original Backloggd Status releases (`v0.1.0` … `v0.3.0`), so BackloggdSync starts at `0.4.0`.
 
-1. Build Release with MSBuild.
-2. Zip the `bin/Release` output as `BackloggdSync_v_X_Y_Z.pext` and upload it as a GitHub Release tagged `vX.Y.Z`.
-3. Update the `PackageUrl` in `Generic_BackloggdSync.yaml` to match the release URL, then push to master.
+- **PATCH** (`0.4.0` → `0.4.1`): bug fixes only.
+- **MINOR** (`0.4.0` → `0.5.0`): new features, e.g. play-time sync.
+- **MAJOR**: stays `0` until the add-on is considered stable; `1.0.0` after that.
+
+The version lives in **one place**: the `Version:` line in [extension.yaml](extension.yaml). The build reads it and stamps it into the DLL (`StampVersionFromExtensionYaml` in the `.csproj`), so don't set `AssemblyVersion` in `AssemblyInfo.cs`.
+
+### Releasing `X.Y.Z`
+
+1. On `dev`: set `Version: X.Y.Z` in `extension.yaml` and add a new entry at the top of `Packages` in [manifests/Generic_BackloggdSync.yaml](manifests/Generic_BackloggdSync.yaml) (version, date, changelog, `PackageUrl` ending in `vX.Y.Z/BackloggdSync_v_X_Y_Z.pext`). Commit.
+2. Merge `dev` into `main` (pull request on GitHub).
+3. Tag the merge on `main` and push the tag:
+   ```
+   git checkout main && git pull
+   git tag -a vX.Y.Z -m "BackloggdSync X.Y.Z"
+   git push origin vX.Y.Z
+   ```
+4. Build Release on Windows, zip the `bin/Release` output as `BackloggdSync_v_X_Y_Z.pext`, and attach it to a GitHub Release for tag `vX.Y.Z`.
 
 ## Contributing
 

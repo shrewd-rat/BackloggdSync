@@ -121,4 +121,31 @@
     </PackageReference>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+  <!--
+    Single source of truth for the version: the "Version: X.Y.Z" line in extension.yaml.
+    It is stamped into the DLL as X.Y.Z.0 at build time, so the add-on manifest and the
+    assembly can never disagree. To release a new version, change extension.yaml only.
+  -->
+  <Target Name="StampVersionFromExtensionYaml" BeforeTargets="CoreCompile">
+    <ReadLinesFromFile File="$(MSBuildProjectDirectory)\extension.yaml">
+      <Output TaskParameter="Lines" ItemName="_ExtensionYamlLine" />
+    </ReadLinesFromFile>
+    <ItemGroup>
+      <_ExtensionVersionLine Include="@(_ExtensionYamlLine)" Condition="$([System.String]::Copy('%(Identity)').Trim().StartsWith('Version:'))" />
+    </ItemGroup>
+    <PropertyGroup>
+      <ExtensionVersion>@(_ExtensionVersionLine->Replace('Version:', '')->Trim())</ExtensionVersion>
+      <_VersionInfoFile>$(IntermediateOutputPath)VersionInfo.g.cs</_VersionInfoFile>
+    </PropertyGroup>
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(ExtensionVersion)', '^[0-9]+\.[0-9]+\.[0-9]+$'))"
+           Text="extension.yaml must contain exactly one line 'Version: X.Y.Z' (found: '$(ExtensionVersion)')." />
+    <Message Importance="high" Text="BackloggdSync version $(ExtensionVersion) (from extension.yaml)" />
+    <WriteLinesToFile File="$(_VersionInfoFile)"
+                      Lines="[assembly: System.Reflection.AssemblyVersion(&quot;$(ExtensionVersion).0&quot;)];[assembly: System.Reflection.AssemblyFileVersion(&quot;$(ExtensionVersion).0&quot;)]"
+                      Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Compile Include="$(_VersionInfoFile)" />
+      <FileWrites Include="$(_VersionInfoFile)" />
+    </ItemGroup>
+  </Target>
 </Project>
