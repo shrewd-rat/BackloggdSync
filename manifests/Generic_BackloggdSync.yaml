@@ -2,7 +2,7 @@ AddonId: BackloggdSync_bd710fba-7145-4a4a-b36c-247bf6f646b7
 Packages:
   - Version: 0.4.0
     RequiredApiVersion: 6.11.0
-    ReleaseDate: YYYY-MM-DD
+    ReleaseDate: 2026-12-03
     PackageUrl: https://github.com/slick-rat/BackloggdSync/releases/download/v0.4.0/BackloggdSync_v_0_4_0.pext
     Changelog:
       - First release as BackloggdSync, continuing from Backloggd Status 0.3.0
@@ -11,3 +11,4 @@ Packages:
       - Fix overlapping syncs reading or clicking the wrong game
       - Confirm each change on Backloggd instead of waiting a fixed time
       - Keep Backloggd links when a game is uninstalled
+      - Fix the menu showing an old status after a change until a manual refresh
