@@ -38,7 +38,7 @@ BackloggdSync started as a fork of [Backloggd Status](https://github.com/reubens
 
 ### Manual install
 
-1. Download the `.pext` file from the [Releases](https://github.com/shrewd-sage/BackloggdSync/releases) page.
+1. Download the `.pext` file from the [Releases](https://github.com/slick-rat/BackloggdSync/releases) page.
 2. Drag the file onto the Playnite window, or open it with Playnite, to install.
 
 ## Getting Started
