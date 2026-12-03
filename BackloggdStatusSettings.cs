@@ -235,7 +235,12 @@ namespace BackloggdSync
 
         public void CancelEdit()
         {
+            // Keep the live game links: background syncs and menu actions keep updating them
+            // while this window is open, and the window itself never edits them. Restoring the
+            // clone's copy would throw those updates away.
+            var liveGames = Settings.BackloggdGamesList;
             Settings = editingClone;
+            Settings.BackloggdGamesList = liveGames;
         }
 
         public void EndEdit()

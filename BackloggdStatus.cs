@@ -43,6 +43,7 @@ namespace BackloggdSync
             var backgroundView = api.WebViews.CreateOffscreenView();
             backloggdAPI = new BackloggdAPI(backgroundView);
             backloggdAPI.OnUsernameResolved = name => Settings.UpdateUsername(name);
+            RemoveDuplicateLinks();
 
             backloggdAPI.Exclusive(() => backloggdAPI.IsUserLoggedIn());
 
@@ -628,12 +629,39 @@ namespace BackloggdSync
             if (updated == null) return;
             updated.LastSynced = DateTime.Now;
 
-            int idx = Settings.Settings.BackloggdGamesList.IndexOf(old);
+            // Match by GameId, not by object reference. The stored objects get swapped out from
+            // under us (e.g. closing the Add-ons/settings window restores a cloned copy of the
+            // settings), so a reference lookup could miss and append a duplicate entry — the
+            // context menu then kept showing the old, first entry until a manual refresh.
+            var list = Settings.Settings.BackloggdGamesList;
+            int idx = list.FindIndex(x => x.GameId == updated.GameId);
             if (idx >= 0)
-                Settings.Settings.BackloggdGamesList[idx] = updated;
+            {
+                list[idx] = updated;
+                list.RemoveAll(x => x.GameId == updated.GameId && !ReferenceEquals(x, updated));
+            }
             else
-                Settings.Settings.BackloggdGamesList.Add(updated);
+                list.Add(updated);
 
+            SavePluginSettings(Settings.Settings);
+        }
+
+        /// <summary>
+        /// Repairs duplicate links (same Playnite game stored more than once) left behind by
+        /// earlier versions, keeping the most recently synced entry for each game.
+        /// </summary>
+        private void RemoveDuplicateLinks()
+        {
+            var list = Settings.Settings.BackloggdGamesList;
+            var deduped = list
+                .GroupBy(x => x.GameId)
+                .Select(g => g.OrderByDescending(x => x.LastSynced ?? DateTime.MinValue).First())
+                .ToList();
+            if (deduped.Count == list.Count) return;
+
+            logger.Info($"Removed {list.Count - deduped.Count} duplicate Backloggd link(s).");
+            list.Clear();
+            list.AddRange(deduped);
             SavePluginSettings(Settings.Settings);
         }
 
