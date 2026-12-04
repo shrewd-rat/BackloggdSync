@@ -20,12 +20,23 @@ namespace BackloggdSync
     {
         // ── After a game closes ──────────────────────────────────────────────
 
+        private const ulong MinSessionSeconds = 60;
+
         public override void OnGameStopped(OnGameStoppedEventArgs args)
         {
             var mode = Settings.Settings.PlaytimeAfterGame;
             logger.Info($"OnGameStopped: '{args?.Game?.Name}' after {args?.ElapsedSeconds}s, playtime setting '{mode}'.");
             if (args?.Game == null) return;
             if (mode == PlaytimeAutoSync.Off) { logger.Info("OnGameStopped: playtime sync after games is Off — skipping."); return; }
+
+            // Games started through a launcher hand-off (Steam → Ubisoft Connect → game, etc.) can make
+            // Playnite report "stopped" seconds after starting, while the game is still running.
+            // No real session is that short, so don't prompt for it.
+            if (args.ElapsedSeconds < MinSessionSeconds)
+            {
+                logger.Info($"OnGameStopped: '{args.Game.Name}' ran only {args.ElapsedSeconds}s — treated as a launcher hand-off, not a play session. Skipping.");
+                return;
+            }
 
             var bg = Settings.Settings.BackloggdGamesList.FirstOrDefault(x => x.GameId == args.Game.Id);
             if (bg == null) { logger.Info($"OnGameStopped: '{args.Game.Name}' is not linked to Backloggd — skipping."); return; }
