@@ -66,8 +66,8 @@
                                         <TextBlock Text="{Binding Username}" FontWeight="Bold" VerticalAlignment="Center"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
-                                        <Button Content="Sign In" Width="80" Margin="0,0,8,0" Click="SignIn_Click"/>
-                                        <Button Content="Sign Out" Width="80" Click="SignOut_Click"/>
+                                        <Button Content="Sign In" MinWidth="80" Padding="12,4" Margin="0,0,8,0" Click="SignIn_Click"/>
+                                        <Button Content="Sign Out" MinWidth="80" Padding="12,4" Click="SignOut_Click"/>
                                     </StackPanel>
                                     <TextBlock Style="{StaticResource NoteText}" FontWeight="Bold" Margin="0,0,0,4" Text="How your login is used"/>
                                     <TextBlock Style="{StaticResource NoteText}"
@@ -85,7 +85,7 @@
                                     <CheckBox Content="Sync status on Playnite startup" IsChecked="{Binding Settings.SyncOnStartup}" Margin="0,0,0,4"/>
                                     <TextBlock Style="{StaticResource NoteText}" Margin="24,0,0,12"
                                                Text="Each time Playnite starts, BackloggdSync reads the current Backloggd status (Playing, Backlog, Wishlist, Played) of every linked game in the background. This keeps the checkmarks in the BackloggdSync menu and the Linked games list up to date if you changed something on the Backloggd website. It takes a few seconds per game."/>
-                                    <Button Content="Sync All Now" Width="110" HorizontalAlignment="Left" Click="SyncAll_Click" Margin="0,0,0,4"/>
+                                    <Button Content="Sync All Now" MinWidth="80" Padding="12,4" HorizontalAlignment="Left" Click="SyncAll_Click" Margin="0,0,0,4"/>
                                     <TextBlock Style="{StaticResource NoteText}"
                                                Text="Does the same right now, with a progress bar."/>
                                     <TextBlock Style="{StaticResource NoteText}"
@@ -94,26 +94,26 @@
                             </ScrollViewer>
                         </TabItem>
                         <TabItem>
-                            <ScrollViewer Style="{StaticResource SectionPage}">
-                                <StackPanel>
-                                    <TextBlock Style="{StaticResource NoteText}"
+                            <DockPanel Margin="16,8,16,16" LastChildFill="True">
+                                    <TextBlock DockPanel.Dock="Top" Style="{StaticResource NoteText}"
                                                Text="What each Playnite Completion Status sets on Backloggd. Leave a column as &quot;Unchanged&quot; to leave that part of the Backloggd status alone."/>
-                                    <CheckBox Content="Automatically apply when a game's Completion Status changes"
+                                    <CheckBox DockPanel.Dock="Top" Content="Automatically apply when a game's Completion Status changes"
                                               IsChecked="{Binding Settings.AutoApplyStatusMappings}" Margin="0,0,0,8"/>
+                                    <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource NoteText}"
+                                               Text="Applies these rules to every linked game now. You'll see a list of the changes to confirm first."/>
+                                    <Button DockPanel.Dock="Bottom" Content="Apply Mappings Now" MinWidth="80" Padding="12,4" HorizontalAlignment="Left" Margin="0,8,0,4" Click="ApplyStatusMappings_Click"/>
                                     <DataGrid ItemsSource="{Binding StatusMappingRows}"
                                                                   AutoGenerateColumns="False"
                                                                   HeadersVisibility="Column"
                                                                   CanUserAddRows="False"
                                                                   CanUserDeleteRows="False"
-                                                                  SelectionMode="Single"
-                                                                  MinHeight="100"
-                                                                  MaxHeight="260">
+                                                                  SelectionMode="Single" VerticalScrollBarVisibility="Auto">
                                                             <DataGrid.Columns>
                                                                 <DataGridTextColumn Header="Playnite Completion Status"
                                                                                     Binding="{Binding CompletionStatusName}"
                                                                                     IsReadOnly="True"
-                                                                                    Width="*"/>
-                                                                <DataGridTemplateColumn Header="Playing" Width="90">
+                                                                                    Width="1.6*" MinWidth="150"/>
+                                                                <DataGridTemplateColumn Header="Playing" Width="*" MinWidth="90">
                                                                     <DataGridTemplateColumn.CellTemplate>
                                                                         <DataTemplate>
                                                                             <ComboBox ItemsSource="{Binding Source={StaticResource TriStateValues}}"
@@ -123,7 +123,7 @@
                                                                         </DataTemplate>
                                                                     </DataGridTemplateColumn.CellTemplate>
                                                                 </DataGridTemplateColumn>
-                                                                <DataGridTemplateColumn Header="Backlog" Width="90">
+                                                                <DataGridTemplateColumn Header="Backlog" Width="*" MinWidth="90">
                                                                     <DataGridTemplateColumn.CellTemplate>
                                                                         <DataTemplate>
                                                                             <ComboBox ItemsSource="{Binding Source={StaticResource TriStateValues}}"
@@ -133,7 +133,7 @@
                                                                         </DataTemplate>
                                                                     </DataGridTemplateColumn.CellTemplate>
                                                                 </DataGridTemplateColumn>
-                                                                <DataGridTemplateColumn Header="Wishlist" Width="90">
+                                                                <DataGridTemplateColumn Header="Wishlist" Width="*" MinWidth="90">
                                                                     <DataGridTemplateColumn.CellTemplate>
                                                                         <DataTemplate>
                                                                             <ComboBox ItemsSource="{Binding Source={StaticResource TriStateValues}}"
@@ -143,7 +143,7 @@
                                                                         </DataTemplate>
                                                                     </DataGridTemplateColumn.CellTemplate>
                                                                 </DataGridTemplateColumn>
-                                                                <DataGridTemplateColumn Header="Played" Width="110">
+                                                                <DataGridTemplateColumn Header="Played" Width="1.2*" MinWidth="110">
                                                                     <DataGridTemplateColumn.CellTemplate>
                                                                         <DataTemplate>
                                                                             <ComboBox ItemsSource="{Binding Source={StaticResource PlayedTargetStateValues}}"
@@ -154,31 +154,27 @@
                                                                 </DataGridTemplateColumn>
                                                             </DataGrid.Columns>
                                                         </DataGrid>
-                                    <Button Content="Apply Mappings Now" Width="150" HorizontalAlignment="Left" Margin="0,8,0,4" Click="ApplyStatusMappings_Click"/>
-                                    <TextBlock Style="{StaticResource NoteText}"
-                                               Text="Applies these rules to every linked game now. You'll see a list of the changes to confirm first."/>
-                                </StackPanel>
-                            </ScrollViewer>
+                            </DockPanel>
                         </TabItem>
                         <TabItem>
-                            <ScrollViewer Style="{StaticResource SectionPage}">
-                                <StackPanel>
-                                    <TextBlock Style="{StaticResource NoteText}"
+                            <DockPanel Margin="16,8,16,16" LastChildFill="True">
+                                    <TextBlock DockPanel.Dock="Top" Style="{StaticResource NoteText}"
                                                Text="Sets a game's Playnite Completion Status from its current Backloggd status. Rows left as &quot;(No change)&quot; are ignored."/>
+                                    <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource NoteText}"
+                                               Text="Reads every linked game's Backloggd status and applies these rules. You'll see a list of the changes to confirm first."/>
+                                    <Button DockPanel.Dock="Bottom" Content="Pull from Backloggd Now" MinWidth="80" Padding="12,4" HorizontalAlignment="Left" Margin="0,8,0,4" Click="PullFromBackloggd_Click"/>
                                     <DataGrid ItemsSource="{Binding PullStatusMappingRows}"
                                                                   AutoGenerateColumns="False"
                                                                   HeadersVisibility="Column"
                                                                   CanUserAddRows="False"
                                                                   CanUserDeleteRows="False"
-                                                                  SelectionMode="Single"
-                                                                  MinHeight="100"
-                                                                  MaxHeight="260">
+                                                                  SelectionMode="Single" VerticalScrollBarVisibility="Auto">
                                                             <DataGrid.Columns>
                                                                 <DataGridTextColumn Header="Backloggd Status"
                                                                                     Binding="{Binding BackloggdSourceStatus}"
                                                                                     IsReadOnly="True"
                                                                                     Width="*"/>
-                                                                <DataGridTemplateColumn Header="Playnite Completion Status" Width="180">
+                                                                <DataGridTemplateColumn Header="Playnite Completion Status" Width="*" MinWidth="180">
                                                                     <DataGridTemplateColumn.CellTemplate>
                                                                         <DataTemplate>
                                                                             <ComboBox ItemsSource="{Binding DataContext.AvailableCompletionStatuses, RelativeSource={RelativeSource AncestorType=DataGrid}}"
@@ -191,11 +187,7 @@
                                                                 </DataGridTemplateColumn>
                                                             </DataGrid.Columns>
                                                         </DataGrid>
-                                    <Button Content="Pull from Backloggd Now" Width="170" HorizontalAlignment="Left" Margin="0,8,0,4" Click="PullFromBackloggd_Click"/>
-                                    <TextBlock Style="{StaticResource NoteText}"
-                                               Text="Reads every linked game's Backloggd status and applies these rules. You'll see a list of the changes to confirm first."/>
-                                </StackPanel>
-                            </ScrollViewer>
+                            </DockPanel>
                         </TabItem>
                         <TabItem>
                             <ScrollViewer Style="{StaticResource SectionPage}">
@@ -204,7 +196,7 @@
                                                Text="Sets the Time Played of each game's CURRENT log on Backloggd to exactly the playtime Playnite has recorded, to the minute."/>
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
                                         <TextBlock Text="After closing a game:" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                        <ComboBox Width="220" SelectedValuePath="Tag" SelectedValue="{Binding Settings.PlaytimeAfterGame}">
+                                        <ComboBox MinWidth="240" SelectedValuePath="Tag" SelectedValue="{Binding Settings.PlaytimeAfterGame}">
                                             <ComboBoxItem Content="Always ask" Tag="{x:Static local:PlaytimeAutoSync.Ask}"/>
                                             <ComboBoxItem Content="Sync playtime automatically" Tag="{x:Static local:PlaytimeAutoSync.Always}"/>
                                             <ComboBoxItem Content="Off" Tag="{x:Static local:PlaytimeAutoSync.Off}"/>
@@ -212,7 +204,7 @@
                                     </StackPanel>
                                     <TextBlock Style="{StaticResource NoteText}"
                                                Text="Sessions shorter than a minute are ignored: some games start through a launcher that makes Playnite think the game closed right away."/>
-                                    <Button Content="Push Playtime for All Linked Games" Width="230" HorizontalAlignment="Left" Margin="0,0,0,4" Click="PushPlaytimeAll_Click"/>
+                                    <Button Content="Push Playtime for All Linked Games" MinWidth="80" Padding="12,4" HorizontalAlignment="Left" Margin="0,0,0,4" Click="PushPlaytimeAll_Click"/>
                                     <TextBlock Style="{StaticResource NoteText}"
                                                Text="Checks every linked game first and shows what would change, including games whose time would go down, before anything is saved."/>
                                     <TextBlock Style="{StaticResource NoteText}" FontWeight="Bold" Margin="0,4,0,4" Text="Skipped games"/>
@@ -240,9 +232,8 @@
                 <TabControl Grid.Column="1" Template="{StaticResource ContentOnlyTabControl}"
                             SelectedIndex="{Binding SelectedIndex, ElementName=GamesNav}">
                         <TabItem>
-                            <ScrollViewer Style="{StaticResource SectionPage}">
-                                <StackPanel>
-                                    <TextBlock Style="{StaticResource NoteText}"
+                            <DockPanel Margin="16,8,16,16" LastChildFill="True">
+                                    <TextBlock DockPanel.Dock="Top" Style="{StaticResource NoteText}"
                                                Text="Playnite games linked to a Backloggd game. To link another game, right-click it in your library → BackloggdSync → Link to Backloggd."/>
                                     <DataGrid ItemsSource="{Binding MappedGames}"
                                                               AutoGenerateColumns="False"
@@ -250,9 +241,7 @@
                                                               HeadersVisibility="Column"
                                                               CanUserAddRows="False"
                                                               CanUserDeleteRows="False"
-                                                              SelectionMode="Single"
-                                                              MinHeight="120"
-                                                              MaxHeight="520">
+                                                              SelectionMode="Single" VerticalScrollBarVisibility="Auto">
                                                         <DataGrid.Columns>
                                                             <DataGridTextColumn Header="Playnite Game"
                                                                                 Binding="{Binding PlayniteName}"
@@ -265,12 +254,12 @@
                                                             <DataGridTextColumn Header="Status"
                                                                                 Binding="{Binding StatusSummary}"
                                                                                 IsReadOnly="True"
-                                                                                Width="130"/>
+                                                                                Width="0.8*" MinWidth="110"/>
                                                             <DataGridTextColumn Header="Last Synced"
                                                                                 Binding="{Binding LastSyncedDisplay}"
                                                                                 IsReadOnly="True"
-                                                                                Width="120"/>
-                                                            <DataGridTemplateColumn Header="" Width="60" IsReadOnly="False">
+                                                                                Width="0.7*" MinWidth="110"/>
+                                                            <DataGridTemplateColumn Header="" Width="Auto" MinWidth="60" IsReadOnly="False">
                                                                 <DataGridTemplateColumn.CellTemplate>
                                                                     <DataTemplate>
                                                                         <Button Content="Unlink"
@@ -282,8 +271,7 @@
                                                             </DataGridTemplateColumn>
                                                         </DataGrid.Columns>
                                                     </DataGrid>
-                                </StackPanel>
-                            </ScrollViewer>
+                            </DockPanel>
                         </TabItem>
                 </TabControl>
             </Grid>
@@ -312,7 +300,7 @@
                                         <TextBlock Text="Plugin data folder: " VerticalAlignment="Center"/>
                                         <TextBlock Text="{Binding LogFilePath}" VerticalAlignment="Center" Opacity="0.7" Margin="4,0,8,0"
                                                    TextTrimming="CharacterEllipsis" MaxWidth="300"/>
-                                        <Button Content="Open Folder" Width="90" Click="OpenLog_Click"/>
+                                        <Button Content="Open Folder" MinWidth="80" Padding="12,4" Click="OpenLog_Click"/>
                                     </StackPanel>
                                 </StackPanel>
                             </ScrollViewer>
@@ -320,7 +308,7 @@
                         <TabItem>
                             <ScrollViewer Style="{StaticResource SectionPage}">
                                 <StackPanel>
-                                    <Button Content="Collect Diagnostics" Width="150" HorizontalAlignment="Left" Margin="0,0,0,4" Click="CollectDiagnostics_Click"/>
+                                    <Button Content="Collect Diagnostics" MinWidth="80" Padding="12,4" HorizontalAlignment="Left" Margin="0,0,0,4" Click="CollectDiagnostics_Click"/>
                                     <TextBlock Style="{StaticResource NoteText}"
                                                Text="Checks the connection to Backloggd and your sign-in, and shows a report you can copy."/>
                                     <Button x:Name="RunTestsButton" Content="Run Integration Tests" HorizontalAlignment="Left"
