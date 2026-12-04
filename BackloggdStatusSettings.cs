@@ -111,6 +111,7 @@ namespace BackloggdSync
         [DontSerialize] public Action         OnSignOutRequested             { get; set; }
         [DontSerialize] public Action<Guid>   OnUnlinkRequested              { get; set; }
         [DontSerialize] public Action         OnSyncAllRequested             { get; set; }
+        [DontSerialize] public Action         OnPushPlaytimeAllRequested     { get; set; }
         [DontSerialize] public Action         OnApplyStatusMappingsRequested { get; set; }
         [DontSerialize] public Action         OnPullFromBackloggdRequested   { get; set; }
         [DontSerialize] public Action         OnOpenLogRequested             { get; set; }

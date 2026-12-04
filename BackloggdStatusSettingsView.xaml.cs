@@ -26,6 +26,9 @@ namespace BackloggdSync
         private void SyncAll_Click(object sender, RoutedEventArgs e)
             => ViewModel?.OnSyncAllRequested?.Invoke();
 
+        private void PushPlaytimeAll_Click(object sender, RoutedEventArgs e)
+            => ViewModel?.OnPushPlaytimeAllRequested?.Invoke();
+
         private void ApplyStatusMappings_Click(object sender, RoutedEventArgs e)
             => ViewModel?.OnApplyStatusMappingsRequested?.Invoke();
 

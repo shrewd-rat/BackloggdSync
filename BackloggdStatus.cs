@@ -217,6 +217,8 @@ namespace BackloggdSync
                 Settings.RefreshMappedGames(PlayniteApi);
             };
 
+            Settings.OnPushPlaytimeAllRequested = PushPlaytimeForAll;
+
             Settings.OnSyncAllRequested = () => PlayniteApi.Dialogs.ActivateGlobalProgress(
                 args => SyncAll(args),
                 new GlobalProgressOptions("Syncing all games…", cancelable: true));
