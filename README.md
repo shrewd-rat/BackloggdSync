@@ -1,6 +1,6 @@
 # BackloggdSync
 
-A [Playnite](https://playnite.link/) extension that syncs your library with [Backloggd](https://backloggd.com/): view and update your game statuses directly from within Playnite.
+A [Playnite](https://playnite.link/) extension that syncs your library with [Backloggd](https://backloggd.com/): view and update your game statuses, and sync your playtime, directly from within Playnite.
 
 BackloggdSync started as a fork of [Backloggd Status](https://github.com/reubensinha/PlayniteBackloggdStatus) by reubensinha (MIT). It's a separate add-on with its own ID, so the two can't conflict — but you should only keep one of them enabled. On first start, BackloggdSync offers to import your existing game links and status mappings from Backloggd Status.
 
@@ -22,6 +22,7 @@ BackloggdSync started as a fork of [Backloggd Status](https://github.com/reubens
 - Active statuses are marked with ✓ in the context menu
 - Optional auto-sync on Playnite startup
 - **Status Mapping**: Map Playnite's built-in completion Status to Backloggd's
+- **Playtime sync**: set the Time Played of a game's CURRENT Backloggd log to exactly Playnite's playtime, after closing a game or on demand
 
 ## Requirements
 
@@ -45,7 +46,7 @@ BackloggdSync started as a fork of [Backloggd Status](https://github.com/reubens
 
 ### 1. Sign in
 
-Open the extension settings (**Main Menu → Extensions → BackloggdSync**) and click **Sign In**. A browser window will open — log into your Backloggd account and the window will close automatically.
+Open the extension settings (**Main Menu → Add-ons… → Extensions settings → Generic → BackloggdSync → Account**) and click **Sign In**. A browser window will open — log into your Backloggd account and the window will close automatically.
 
 ### 2. Link a game to Backloggd
 
@@ -61,24 +62,45 @@ Open the extension settings and enable **Status Mapping**. Use the table to pick
 
 To sync the other direction, use **Pull from Backloggd**: map each Backloggd status to a Completion Status, then click **Pull from Backloggd Now** to update Playnite from your current Backloggd state.
 
+## Playtime syncing
+
+BackloggdSync sets the **Time Played** of a game's **CURRENT** log on Backloggd (the one the log editor marks as CURRENT) to exactly the playtime Playnite has recorded, to the minute. It syncs, it doesn't add: if Playnite has less time than Backloggd, the Backloggd time goes down.
+
+- **After closing a game**: BackloggdSync asks whether to sync the new playtime (with a *Never ask again* option). Choose *Always ask*, *Sync playtime automatically* or *Off* in **Settings → Playtime**. Sessions shorter than a minute are ignored.
+- **One game**: right-click it → **BackloggdSync → Push playtime to Backloggd**.
+- **All linked games**: **Main Menu → Extensions → BackloggdSync → Push playtime for all linked games**, or the button in **Settings → Playtime**. It checks every game first and shows what would change, including any games whose time would go down, before saving anything.
+
+Skipped games:
+- **Logs with "Sync sessions" on.** Their time is the sum of their journal days, and BackloggdSync only writes a log's total time, not journal days. Turn off Sync sessions for that log on Backloggd if you want BackloggdSync to manage it.
+- **Games with no log on Backloggd yet.** Create a log on Backloggd first.
+- **Games with no playtime in Playnite.**
+
+For games from launchers like Steam, Playnite imports the playtime from the launcher, so the synced time matches what the launcher counted.
+
 ## Settings
 
-| Setting | Description |
-| --- | --- |
-| Sign In / Sign Out | Authenticate with your Backloggd account |
-| Sync All | Refresh Backloggd status for every linked game |
-| Sync on Startup | Automatically sync all games when Playnite opens |
-| Mapped Games | List of all linked games with their current status |
-| Status Mapping | Per Completion Status, set the desired Playing / Backlog / Wishlist / Played state on Backloggd |
-| Automatically apply mappings | When enabled, pushes the mapped status to Backloggd as soon as a linked game's Completion Status changes |
-| Apply Mappings Now | Previews, then pushes, status mappings to every linked game in one pass |
-| Pull from Backloggd | Map each Backloggd status to a Playnite Completion Status |
-| Pull from Backloggd Now | Previews, then pulls, Backloggd status into Playnite's Completion Status for every linked game |
-| Enable debug logging | Also shows a before/after report after Apply Mappings Now / Pull from Backloggd Now completes |
+Settings are split into tabs, with sections listed on the left.
+
+| Tab → Section | Setting | Description |
+| --- | --- | --- |
+| BackloggdSync → Account | Sign In / Sign Out | Authenticate with your Backloggd account. Explains how the login is used. |
+| BackloggdSync → Sync | Sync status on Playnite startup | Read the Backloggd status of every linked game when Playnite opens (read-only) |
+| BackloggdSync → Sync | Sync All Now | The same, right now |
+| BackloggdSync → Status → Backloggd | Status mapping | Per Completion Status, set the desired Playing / Backlog / Wishlist / Played state on Backloggd |
+| BackloggdSync → Status → Backloggd | Automatically apply | Push the mapped status to Backloggd as soon as a linked game's Completion Status changes |
+| BackloggdSync → Status → Backloggd | Apply Mappings Now | Previews, then pushes, status mappings to every linked game |
+| BackloggdSync → Backloggd → Status | Pull mapping | Map each Backloggd status to a Playnite Completion Status |
+| BackloggdSync → Backloggd → Status | Pull from Backloggd Now | Previews, then pulls, Backloggd status into Playnite for every linked game |
+| BackloggdSync → Playtime | After closing a game | *Always ask*, *Sync playtime automatically* or *Off* |
+| BackloggdSync → Playtime | Push Playtime for All Linked Games | Previews, then pushes, playtime for every linked game |
+| Linked games | Linked games | All linked games with their current status; unlink from here |
+| Debug → Logging | Enable debug logging | More detail in `extensions.log`; also shows a before/after report after applying or pulling mappings |
+| Debug → Diagnostics | Collect Diagnostics | Checks the connection to Backloggd and your sign-in |
 
 ## Known Limitations
 
 - Games must be linked to Backloggd manually; there is no automatic title matching.
+- Playtime sync can't create a new log yet: games need an existing log on Backloggd.
 - Each status update makes a live request to Backloggd and takes approximately 3–6 seconds; applying a mapping that changes multiple dimensions (Playing/Backlog/Wishlist/Played) makes one request per dimension. So large libraries can take a long time when applying changes.
 
 ## Development

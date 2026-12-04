@@ -1,5 +1,17 @@
 AddonId: BackloggdSync_bd710fba-7145-4a4a-b36c-247bf6f646b7
 Packages:
+  - Version: 0.5.0
+    RequiredApiVersion: 6.11.0
+    ReleaseDate: 2026-12-04
+    PackageUrl: https://github.com/slick-rat/BackloggdSync/releases/download/v0.5.0/BackloggdSync_v_0_5_0.pext
+    Changelog:
+      - Playtime sync, which sets the Time Played of each game's CURRENT Backloggd log to exactly Playnite's playtime
+      - After closing a game, BackloggdSync can ask to sync its playtime (Always ask, sync automatically, or off)
+      - New menu items, Push playtime to Backloggd (one game) and Push playtime for all linked games (with a preview first)
+      - Skips logs with Sync sessions on, games with no Backloggd log yet, and games with no Playnite playtime
+      - Ignores sessions shorter than a minute, so launcher hand-offs (e.g. Steam to Ubisoft Connect) don't trigger a prompt
+      - Redesigned settings with tabs and sections, like other Playnite add-ons, plus short explanations
+      - Settings explain how your Backloggd login is used
   - Version: 0.4.0
     RequiredApiVersion: 6.11.0
     ReleaseDate: 2026-12-03
