@@ -111,6 +111,12 @@ namespace BackloggdSync
             buttons.Children.Add(yesButton);
             buttons.Children.Add(noButton);
 
+            // Use the Playnite theme's text style and font (plain WPF text falls back to Segoe UI).
+            // DynamicResource-style references: if a theme lacks a key, the default stays.
+            text.SetResourceReference(FrameworkElement.StyleProperty, "BaseTextBlockStyle");
+            window.SetResourceReference(Control.FontFamilyProperty, "FontFamily");
+            window.SetResourceReference(Control.FontSizeProperty, "FontSize");
+
             var panel = new StackPanel { Margin = new Thickness(20) };
             panel.Children.Add(text);
             panel.Children.Add(neverAsk);
