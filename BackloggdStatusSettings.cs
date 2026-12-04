@@ -61,6 +61,16 @@ namespace BackloggdSync
         // Set once the user has been offered (or there was nothing) to import links from the
         // original "Backloggd Status" add-on, so the prompt never repeats.
         public bool OriginalImportOffered { get; set; } = false;
+
+        // What to do with a game's new playtime after it closes (see BackloggdStatus.Playtime.cs)
+        public PlaytimeAutoSync PlaytimeAfterGame { get; set; } = PlaytimeAutoSync.Ask;
+    }
+
+    public enum PlaytimeAutoSync
+    {
+        Ask,     // show a Yes/No prompt with "Don't ask again"
+        Always,  // sync without asking
+        Off      // never sync automatically (menu items still work)
     }
 
     public class BackloggdStatusSettingsViewModel : ObservableObject, ISettings
@@ -311,6 +321,15 @@ namespace BackloggdSync
         {
             get => played;
             set => SetValue(ref played, value);
+        }
+
+        // Backloggd's numeric game id, used by the log/playtime API. Filled in whenever the
+        // game's page is read (status refresh) or looked up on the first playtime push.
+        private int? backloggdGameId;
+        public int? BackloggdGameId
+        {
+            get => backloggdGameId;
+            set => SetValue(ref backloggdGameId, value);
         }
 
         private DateTime? lastSynced;

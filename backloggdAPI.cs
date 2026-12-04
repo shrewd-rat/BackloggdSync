@@ -10,7 +10,7 @@ using System.Threading.Tasks;
 
 namespace BackloggdSync
 {
-    public class BackloggdAPI
+    public partial class BackloggdAPI
     {
         private static readonly ILogger logger = LogManager.GetLogger();
         private readonly IWebView webView;
@@ -225,6 +225,12 @@ namespace BackloggdSync
             }
             string gameName = titleEl.TextContent.Trim();
 
+            // Backloggd's numeric game id (e.g. 6292) — needed for the log/playtime API.
+            // Every game page carries it on its action buttons as game_id="…".
+            int? backloggdGameId = null;
+            if (int.TryParse(document.QuerySelector("[game_id]")?.GetAttribute("game_id"), out int parsedGameId))
+                backloggdGameId = parsedGameId;
+
             // ── Parse status button states ────────────────────────────────
             // SelStatusFill selects the container divs that have btn-play-fill (active state).
             // Each container div has multiple classes; ClassList.Contains() checks individual tokens.
@@ -262,6 +268,7 @@ namespace BackloggdSync
                 GameId        = gameId,
                 BackloggdName = gameName,
                 BackloggdUrl  = backloggdURL,
+                BackloggdGameId = backloggdGameId,
                 Playing       = playingBool,
                 Backlog       = backlogBool,
                 Wishlist      = wishlistBool,

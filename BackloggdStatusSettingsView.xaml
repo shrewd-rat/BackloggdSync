@@ -212,6 +212,23 @@
                 </StackPanel>
             </GroupBox>
 
+            <!-- ── Playtime ───────────────────────────────────────────────── -->
+            <GroupBox Header="Playtime" Margin="0,0,0,12">
+                <StackPanel Margin="8">
+                    <TextBlock TextWrapping="Wrap" Margin="0,0,0,8"
+                               Text="Playtime sync sets the Time Played of each game's CURRENT log on Backloggd to exactly the playtime Playnite recorded. It works with the log's total time only, not journal days: logs with &quot;Sync sessions&quot; turned on are skipped. Games with no Playnite playtime are skipped too."/>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="After closing a game:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <ComboBox Width="220" SelectedValuePath="Tag"
+                                  SelectedValue="{Binding Settings.PlaytimeAfterGame}">
+                            <ComboBoxItem Content="Ask whether to sync playtime" Tag="{x:Static local:PlaytimeAutoSync.Ask}"/>
+                            <ComboBoxItem Content="Sync playtime automatically" Tag="{x:Static local:PlaytimeAutoSync.Always}"/>
+                            <ComboBoxItem Content="Off" Tag="{x:Static local:PlaytimeAutoSync.Off}"/>
+                        </ComboBox>
+                    </StackPanel>
+                </StackPanel>
+            </GroupBox>
+
             <!-- ── Debug / Diagnostics ──────────────────────────────────── -->
             <GroupBox Header="Debug / Diagnostics">
                 <StackPanel Margin="8">

@@ -14,7 +14,7 @@ using System.Windows.Controls;
 
 namespace BackloggdSync
 {
-    public class BackloggdStatus : GenericPlugin
+    public partial class BackloggdStatus : GenericPlugin
     {
         private static readonly ILogger logger = LogManager.GetLogger();
 
@@ -408,6 +408,13 @@ namespace BackloggdSync
                         progress => SyncAll(progress),
                         new GlobalProgressOptions("Syncing all games…", cancelable: true))
                 };
+
+                yield return new MainMenuItem
+                {
+                    MenuSection = "@BackloggdSync",
+                    Description = "Push playtime for all linked games",
+                    Action = _ => PushPlaytimeForAll()
+                };
             }
 
             yield return new MainMenuItem
@@ -522,6 +529,13 @@ namespace BackloggdSync
             }
 
             yield return new GameMenuItem { MenuSection = "BackloggdSync", Description = "-" };
+
+            yield return new GameMenuItem
+            {
+                MenuSection = "BackloggdSync",
+                Description = "Push playtime to Backloggd",
+                Action = _ => PushPlaytimeFromMenu(playniteGame, bg)
+            };
 
             yield return new GameMenuItem
             {

@@ -47,6 +47,8 @@
   <ItemGroup>
     <Compile Include="BackloggdAPI.cs" />
     <Compile Include="BackloggdStatus.cs" />
+    <Compile Include="BackloggdStatus.Playtime.cs" />
+    <Compile Include="BackloggdAPI.Playtime.cs" />
     <Compile Include="BackloggdStatusSettings.cs" />
     <Compile Include="BackloggdStatusSettingsView.xaml.cs">
       <DependentUpon>BackloggdStatusSettingsView.xaml</DependentUpon>
