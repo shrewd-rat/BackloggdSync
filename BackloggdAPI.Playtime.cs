@@ -45,11 +45,31 @@ namespace BackloggdSync
         public int? GetBackloggdGameId(string gameUrl)
         {
             NavigateIfNeeded(gameUrl);
-            if (!WaitForCondition("document.querySelector('[game_id]') !== null", maxAttempts: 30, delayMs: 300))
+
+            // NavigateAndWait can return before the new page has replaced the old one. Reading
+            // [game_id] too early picked an id from the PREVIOUS page (e.g. the home page, which
+            // lists many games). So wait until the browser is really on this game's page and its
+            // own controls exist, and only read the id from those controls.
+            string expected = Serialization.ToJson(gameUrl.TrimEnd('/').ToLowerInvariant());
+            string onGamePage =
+                $"location.href.split('?')[0].split('#')[0].replace(/\\/$/, '').toLowerCase() === {expected}" +
+                $" && document.querySelector('{SelGamePageAwaiter}') !== null" +
+                $" && document.querySelector('{GamePageIdSelector}') !== null";
+            if (!WaitForCondition(onGamePage, maxAttempts: 40, delayMs: 250))
+            {
+                logger.Warn($"GetBackloggdGameId: game page {gameUrl} did not load (now on '{webView.GetCurrentAddress()}').");
                 return null;
-            var value = EvaluateString("document.querySelector('[game_id]').getAttribute('game_id')");
+            }
+            var value = EvaluateString($"document.querySelector('{GamePageIdSelector}').getAttribute('game_id')");
+            logger.Debug($"GetBackloggdGameId: {gameUrl} → {value}");
             return int.TryParse(value, out int id) ? id : (int?)null;
         }
+
+        /// <summary>
+        /// Elements on a game page that belong to THAT game (the "Like" and "add to list" buttons
+        /// next to the title). Deliberately not a bare [game_id]: pages also list other games.
+        /// </summary>
+        internal const string GamePageIdSelector = ".like-game-btn[game_id], [data-micromodal-trigger=\"list-modal\"][game_id]";
 
         /// <summary>
         /// Sets the Time Played of the game's CURRENT log to exactly <paramref name="playtimeMinutes"/>.
@@ -79,6 +99,7 @@ namespace BackloggdSync
                 var result = Serialization.FromJson<PlaytimeResult>(json);
                 logger.Info($"Playtime {(dryRun ? "preview" : "push")} for Backloggd game {backloggdGameId}: " +
                             $"{result.Reason} ({PlaytimeResult.FormatMinutes(result.OldMinutes)} → {PlaytimeResult.FormatMinutes(result.NewMinutes)})" +
+                            $", log \"{result.LogTitle}\" of {result.LogCount}, HTTP {result.Status}" +
                             (string.IsNullOrEmpty(result.Message) ? "" : $" — {result.Message}"));
                 return result;
             }
@@ -158,16 +179,20 @@ const readLog = async () => {
 };
 
 const first = await readLog();
-if (!first.json) return out({ ok: false, reason: 'no-log', status: first.status });
+if (!first.json) return out({ ok: false, reason: first.status === 404 ? 'no-log' : 'fetch-failed', status: first.status });
 const log = first.json.game_log, pts = first.json.playthroughs || {};
 const ids = Object.keys(pts);
-if (!log || !log.id || ids.length === 0) return out({ ok: false, reason: 'no-log' });
+if (!log || !log.id || ids.length === 0)
+  return out({ ok: false, reason: 'no-log', status: first.status, logCount: ids.length,
+               message: log && log.id ? 'game has a log entry but no logs inside it' : 'no log for this game' });
 
-const curId = String(first.json.most_recent_playthrough_id || ids[ids.length - 1]);
+// CURRENT log = the one the editor opens (most_recent_playthrough_id). If that id doesn't
+// match any log (deleted log, old data), fall back to the newest log rather than giving up.
+let curId = String(first.json.most_recent_playthrough_id || '');
+if (!pts[curId]) curId = ids[ids.length - 1];
 const cur = pts[curId];
-if (!cur) return out({ ok: false, reason: 'no-log' });
 
-const res = { ok: true, logTitle: cur.title || '', logCount: ids.length,
+const res = { ok: true, status: first.status, logTitle: cur.title || '', logCount: ids.length,
               syncSessions: !!cur.sync_sessions, oldMinutes: minutesOf(cur), newMinutes: newMin };
 if (res.syncSessions) { res.ok = false; res.reason = 'sync-sessions'; return out(res); }
 if (res.oldMinutes === newMin) { res.reason = 'unchanged'; return out(res); }

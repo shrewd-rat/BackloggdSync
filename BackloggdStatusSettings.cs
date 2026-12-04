@@ -64,6 +64,10 @@ namespace BackloggdSync
 
         // What to do with a game's new playtime after it closes (see BackloggdStatus.Playtime.cs)
         public PlaytimeAutoSync PlaytimeAfterGame { get; set; } = PlaytimeAutoSync.Ask;
+
+        // Bumped when stored Backloggd game ids must be re-read (1 = ids read from the game's
+        // own controls; earlier ids could come from the previous page and be wrong).
+        public int GameIdVersion { get; set; } = 0;
     }
 
     public enum PlaytimeAutoSync

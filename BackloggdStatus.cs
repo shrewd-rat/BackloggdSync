@@ -44,6 +44,7 @@ namespace BackloggdSync
             backloggdAPI = new BackloggdAPI(backgroundView);
             backloggdAPI.OnUsernameResolved = name => Settings.UpdateUsername(name);
             RemoveDuplicateLinks();
+            ResetUnreliableGameIds();
 
             backloggdAPI.Exclusive(() => backloggdAPI.IsUserLoggedIn());
 
@@ -658,6 +659,25 @@ namespace BackloggdSync
                 list.Add(updated);
 
             SavePluginSettings(Settings.Settings);
+        }
+
+        /// <summary>
+        /// Clears Backloggd game ids stored by 0.5.0-dev builds, which could read the id from the
+        /// previous page (e.g. the home page) instead of the game's page. They are re-read
+        /// correctly on the next push or status refresh.
+        /// </summary>
+        private void ResetUnreliableGameIds()
+        {
+            if (Settings.Settings.GameIdVersion >= 1) return;
+            int cleared = 0;
+            foreach (var link in Settings.Settings.BackloggdGamesList.Where(l => l.BackloggdGameId.HasValue))
+            {
+                link.BackloggdGameId = null;
+                cleared++;
+            }
+            Settings.Settings.GameIdVersion = 1;
+            SavePluginSettings(Settings.Settings);
+            if (cleared > 0) logger.Info($"Cleared {cleared} stored Backloggd game id(s) to re-read them reliably.");
         }
 
         /// <summary>

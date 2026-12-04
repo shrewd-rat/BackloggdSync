@@ -228,7 +228,7 @@ namespace BackloggdSync
             // Backloggd's numeric game id (e.g. 6292) — needed for the log/playtime API.
             // Every game page carries it on its action buttons as game_id="…".
             int? backloggdGameId = null;
-            if (int.TryParse(document.QuerySelector("[game_id]")?.GetAttribute("game_id"), out int parsedGameId))
+            if (int.TryParse(document.QuerySelector(GamePageIdSelector)?.GetAttribute("game_id"), out int parsedGameId))
                 backloggdGameId = parsedGameId;
 
             // ── Parse status button states ────────────────────────────────

@@ -287,6 +287,7 @@ namespace BackloggdSync
                 case "sync-sessions": return "this log has \"Sync sessions\" on, so its time is the sum of its journal days. " +
                                              "Turn off Sync sessions for this log on Backloggd if you want BackloggdSync to manage it.";
                 case "no-log":        return "the game has no log on Backloggd yet. Create one on Backloggd first.";
+                case "fetch-failed":  return $"Backloggd didn't return the game's logs (HTTP {r.Status}). Are you signed in?";
                 case "no-game-id":    return "could not read the game's id from its Backloggd page.";
                 case "no-user-id":    return "could not find your Backloggd user id — are you signed in?";
                 case "save-failed":   return $"Backloggd rejected the change (HTTP {r.Status}).";
