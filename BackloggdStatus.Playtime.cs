@@ -23,15 +23,32 @@ namespace BackloggdSync
         public override void OnGameStopped(OnGameStoppedEventArgs args)
         {
             var mode = Settings.Settings.PlaytimeAfterGame;
-            if (mode == PlaytimeAutoSync.Off || !loggedIn || args?.Game == null) return;
+            logger.Info($"OnGameStopped: '{args?.Game?.Name}' after {args?.ElapsedSeconds}s, playtime setting '{mode}'.");
+            if (args?.Game == null) return;
+            if (mode == PlaytimeAutoSync.Off) { logger.Info("OnGameStopped: playtime sync after games is Off — skipping."); return; }
 
             var bg = Settings.Settings.BackloggdGamesList.FirstOrDefault(x => x.GameId == args.Game.Id);
-            if (bg == null) return;
+            if (bg == null) { logger.Info($"OnGameStopped: '{args.Game.Name}' is not linked to Backloggd — skipping."); return; }
+
+            // No check of the startup sign-in flag here: it's only set once when Playnite starts and
+            // can be stale. If you really aren't signed in, the push itself reports it.
 
             if (mode == PlaytimeAutoSync.Ask)
             {
                 bool yes = false, remember = false;
-                Application.Current.Dispatcher.Invoke(() => yes = AskToSyncPlaytime(args.Game, out remember));
+                try
+                {
+                    Application.Current.Dispatcher.Invoke(() => yes = AskToSyncPlaytime(args.Game, out remember));
+                }
+                catch (Exception ex)
+                {
+                    // Fall back to Playnite's standard Yes/No box rather than silently doing nothing.
+                    logger.Error($"OnGameStopped: playtime prompt failed, using a plain Yes/No box instead: {ex}");
+                    yes = PlayniteApi.Dialogs.ShowMessage(
+                        $"Do you want to sync your new playtime for \"{args.Game.Name}\" to Backloggd?",
+                        "BackloggdSync", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+                }
+                logger.Info($"OnGameStopped: prompt answered {(yes ? "Yes" : "No")}{(remember ? " (remember)" : "")}.");
                 if (remember)
                 {
                     Settings.Settings.PlaytimeAfterGame = yes ? PlaytimeAutoSync.Always : PlaytimeAutoSync.Off;
@@ -45,13 +62,20 @@ namespace BackloggdSync
             var gameId = args.Game.Id;
             Task.Run(() =>
             {
-                // Read the game fresh from the database so the just-finished session is included.
-                var game = PlayniteApi.Database.Games.Get(gameId);
-                var link = Settings.Settings.BackloggdGamesList.FirstOrDefault(x => x.GameId == gameId);
-                if (game == null || link == null) return;
+                try
+                {
+                    // Read the game fresh from the database so the just-finished session is included.
+                    var game = PlayniteApi.Database.Games.Get(gameId);
+                    var link = Settings.Settings.BackloggdGamesList.FirstOrDefault(x => x.GameId == gameId);
+                    if (game == null || link == null) return;
 
-                var result = PushPlaytime(game, link, dryRun: false);
-                NotifyPlaytimeResult(game, result);
+                    var result = PushPlaytime(game, link, dryRun: false);
+                    NotifyPlaytimeResult(game, result);
+                }
+                catch (Exception ex)
+                {
+                    logger.Error($"OnGameStopped: playtime push failed: {ex}");
+                }
             });
         }
 
