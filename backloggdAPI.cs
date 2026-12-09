@@ -142,7 +142,7 @@ namespace BackloggdSync
         public bool IsUserLoggedIn(bool navigate = true)
         {
             if (navigate)
-                webView.NavigateAndWait(BaseUrl);
+                NavigateTo(BaseUrl);
 
             var parser   = new HtmlParser();
             var document = parser.Parse(webView.GetPageSource());
@@ -199,14 +199,13 @@ namespace BackloggdSync
             }
 
             logger.Debug($"GetGameFromURL: navigating to {backloggdURL}");
-            webView.NavigateAndWait(backloggdURL);
-
-            // Wait for the game page to load. SelGamePageAwaiter must be absent from search
-            // results pages — see its declaration for the full constraint (issue #7).
-            bool elementReady = WaitForElement(SelGamePageAwaiter);
-            logger.Debug($"GetGameFromURL: WaitForElement('{SelGamePageAwaiter}') = {elementReady}");
-            if (!elementReady)
-                logger.Warn("GetGameFromURL: game page did not load within WaitForElement timeout — page may not have loaded.");
+            // Only read once THIS page has replaced the previous one. Reading too early parsed the
+            // previous game's page and saved its name, status and id under the wrong game.
+            if (!NavigateTo(backloggdURL, SelGamePageAwaiter))
+            {
+                logger.Error($"GetGameFromURL: {backloggdURL} did not load — not reading anything, to avoid saving another page's data.");
+                return null;
+            }
 
             var parser     = new HtmlParser();
             var pageSource = webView.GetPageSource();
@@ -295,11 +294,13 @@ namespace BackloggdSync
             // modal JS doesn't reinitialize correctly after repeated Turbo Stream updates on the
             // same page. Quick toggles (Playing/Backlog/Wishlist) are stateless and safe to skip.
             bool isModalOp = !buttonIndexMap.ContainsKey(status);
-            if (isModalOp)
-                webView.NavigateAndWait(gameURL);
-            else
-                NavigateIfNeeded(gameURL);
-            WaitForElement(".logging-btns");
+            // Never click before THIS game's page is showing — otherwise the click could land on
+            // the previous game's buttons.
+            if (!NavigateTo(gameURL, ".logging-btns", forceReload: isModalOp))
+            {
+                logger.Error($"ToggleStatus('{status}'): {gameURL} did not load — not clicking anything.");
+                return;
+            }
 
             bool isPlayedSubType = !buttonIndexMap.ContainsKey(status) && status != "unset-played-btn";
 
@@ -412,7 +413,7 @@ namespace BackloggdSync
         {
             string searchUrl = $"{BaseUrl}/search/games/{Uri.EscapeDataString(query)}";
             logger.Debug($"SearchGames: navigating to {searchUrl}");
-            webView.NavigateAndWait(searchUrl);
+            NavigateTo(searchUrl);
             logger.Debug($"SearchGames: landed on '{webView.GetCurrentAddress()}'");
 
             // #search-results is empty in the initial HTML — results are injected by a Turbo
@@ -480,11 +481,43 @@ namespace BackloggdSync
 
         private void NavigateIfNeeded(string url)
         {
+            NavigateTo(url, forceReload: false);
+        }
+
+        /// <summary>
+        /// Opens <paramref name="url"/> and waits until the NEW page has replaced the old one
+        /// (and <paramref name="readySelector"/> exists on it, if given). Returns false on timeout.
+        ///
+        /// NavigateAndWait can return while the previous page is still showing, so anything read
+        /// or clicked right after it may hit the previous page. Before navigating, a marker is put
+        /// on the current page; a freshly loaded page never has it. That also works when reloading
+        /// the same address, which a URL comparison can't tell apart.
+        /// With forceReload=false and the browser already on this address, the page is reused.
+        /// </summary>
+        private bool NavigateTo(string url, string readySelector = null, bool forceReload = true)
+        {
+            string selectorReady = readySelector == null ? "true"
+                : $"document.querySelector({Playnite.SDK.Data.Serialization.ToJson(readySelector)}) !== null";
+
             var current = webView.GetCurrentAddress() ?? "";
-            bool skip = current.TrimEnd('/').Equals(url.TrimEnd('/'), StringComparison.OrdinalIgnoreCase);
-            logger.Debug($"NavigateIfNeeded: current='{current}' → {(skip ? "skipping (already on page)" : $"navigating to '{url}'")}");
-            if (!skip)
-                webView.NavigateAndWait(url);
+            bool samePage = current.Split('?', '#')[0].TrimEnd('/')
+                .Equals(url.Split('?', '#')[0].TrimEnd('/'), StringComparison.OrdinalIgnoreCase);
+            if (samePage && !forceReload)
+            {
+                logger.Debug($"NavigateTo: already on '{url}' — reusing the page.");
+                return WaitForCondition(selectorReady, maxAttempts: 40, delayMs: 250);
+            }
+
+            string token = Guid.NewGuid().ToString("N");
+            EvaluateBool($"(window.__bsyncNav = '{token}', true)");
+            webView.NavigateAndWait(url);
+
+            bool ok = WaitForCondition(
+                $"window.__bsyncNav !== '{token}' && document.readyState !== 'loading' && {selectorReady}",
+                maxAttempts: 80, delayMs: 250);
+            if (ok) logger.Debug($"NavigateTo: '{url}' loaded (now on '{webView.GetCurrentAddress()}').");
+            else    logger.Warn($"NavigateTo: '{url}' did not finish loading within 20 s (still on '{webView.GetCurrentAddress()}').");
+            return ok;
         }
 
         /// <summary>
@@ -538,7 +571,7 @@ namespace BackloggdSync
             var sw = System.Diagnostics.Stopwatch.StartNew();
             try
             {
-                webView.NavigateAndWait(BaseUrl);
+                NavigateTo(BaseUrl);
                 sw.Stop();
                 var homeSource = webView.GetPageSource() ?? "";
                 var homeDoc    = new AngleSharp.Parser.Html.HtmlParser().Parse(homeSource);
@@ -564,7 +597,7 @@ namespace BackloggdSync
             sw.Restart();
             try
             {
-                webView.NavigateAndWait(testUrl);
+                NavigateTo(testUrl, SelGamePageAwaiter);
                 sw.Stop();
                 var gameSource  = webView.GetPageSource() ?? "";
                 var gameDoc     = new AngleSharp.Parser.Html.HtmlParser().Parse(gameSource);

@@ -69,8 +69,9 @@ namespace BackloggdSync
         // Failures are always notified, whatever this is set to.
         public bool PlaytimeNotifyOnSuccess { get; set; } = true;
 
-        // Bumped when stored Backloggd game ids must be re-read (1 = ids read from the game's
-        // own controls; earlier ids could come from the previous page and be wrong).
+        // Bumped when stored Backloggd game ids must be re-read (1 = read from the game's own
+        // controls; 2 = status refresh also waits for the right page — before that it could
+        // store the PREVIOUS page's id, so ids are cleared once more).
         public int GameIdVersion { get; set; } = 0;
     }
 

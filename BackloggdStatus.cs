@@ -670,14 +670,14 @@ namespace BackloggdSync
         /// </summary>
         private void ResetUnreliableGameIds()
         {
-            if (Settings.Settings.GameIdVersion >= 1) return;
+            if (Settings.Settings.GameIdVersion >= 2) return;
             int cleared = 0;
             foreach (var link in Settings.Settings.BackloggdGamesList.Where(l => l.BackloggdGameId.HasValue))
             {
                 link.BackloggdGameId = null;
                 cleared++;
             }
-            Settings.Settings.GameIdVersion = 1;
+            Settings.Settings.GameIdVersion = 2;
             SavePluginSettings(Settings.Settings);
             if (cleared > 0) logger.Info($"Cleared {cleared} stored Backloggd game id(s) to re-read them reliably.");
         }

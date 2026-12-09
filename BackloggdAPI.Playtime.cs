@@ -44,7 +44,7 @@ namespace BackloggdSync
         /// </summary>
         public int? GetBackloggdGameId(string gameUrl)
         {
-            NavigateIfNeeded(gameUrl);
+            NavigateTo(gameUrl, GamePageIdSelector, forceReload: false);
 
             // NavigateAndWait can return before the new page has replaced the old one. Reading
             // [game_id] too early picked an id from the PREVIOUS page (e.g. the home page, which
@@ -120,8 +120,9 @@ namespace BackloggdSync
         {
             var current = webView.GetCurrentAddress() ?? "";
             if (!current.StartsWith("https://backloggd.com", StringComparison.OrdinalIgnoreCase))
-                webView.NavigateAndWait("https://backloggd.com/");
-            WaitForCondition("document.querySelector('meta[name=\"csrf-token\"]') !== null", maxAttempts: 20, delayMs: 250);
+                NavigateTo("https://backloggd.com/", "meta[name=\"csrf-token\"]");
+            else
+                WaitForCondition("document.querySelector('meta[name=\"csrf-token\"]') !== null", maxAttempts: 20, delayMs: 250);
 
             string key = Guid.NewGuid().ToString("N");
             string script =
