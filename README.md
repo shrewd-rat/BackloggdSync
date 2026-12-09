@@ -8,9 +8,11 @@ BackloggdSync started as a fork of [Backloggd Status](https://github.com/reubens
 
 ## Screenshots
 
+*Taken with version 0.6.0. Later versions may look slightly different.*
+
 | Context menu | Search dialog | Settings |
 | --- | --- | --- |
-| ![Context menu](docs/img/context_menu.png) | ![Search dialog](docs/img/search_dialog.png) | ![Settings page](docs/img/settings.png) |
+| ![Context menu](docs/img/v0.6.0/context_menu.png) | ![Search dialog](docs/img/v0.6.0/search_dialog.png) | ![Settings page](docs/img/v0.6.0/settings.png) |
 
 ## Features
 

@@ -1,5 +1,15 @@
 AddonId: BackloggdSync_bd710fba-7145-4a4a-b36c-247bf6f646b7
 Packages:
+  - Version: 0.6.0
+    RequiredApiVersion: 6.11.0
+    ReleaseDate: 2026-12-09
+    PackageUrl: https://github.com/slick-rat/BackloggdSync/releases/download/v0.6.0/BackloggdSync_v_0_6_0.pext
+    Changelog:
+      - Fix status refresh, linking and status changes sometimes reading or clicking the previous game's page (a game could get another game's name, status or playtime target)
+      - Settings reorganized into Sync to Backloggd and Sync from Backloggd, with short notes
+      - Sync All is renamed Refresh All Statuses, since it only re-reads statuses
+      - New option to turn off the notification after playtime syncs when a game closes (failures still notify)
+      - README updated, with new screenshots and a section on how your login is used
   - Version: 0.5.0
     RequiredApiVersion: 6.11.0
     ReleaseDate: 2026-12-04
