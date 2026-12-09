@@ -51,9 +51,8 @@
                 </Grid.ColumnDefinitions>
                 <ListBox x:Name="MainNav" Grid.Column="0" SelectedIndex="0" BorderThickness="0,0,1,0">
                         <ListBoxItem Content="Account"/>
-                        <ListBoxItem Content="Sync"/>
-                        <ListBoxItem Content="Status → Backloggd"/>
-                        <ListBoxItem Content="Backloggd → Status"/>
+                        <ListBoxItem Content="Sync to Backloggd"/>
+                        <ListBoxItem Content="Sync from Backloggd"/>
                         <ListBoxItem Content="Playtime"/>
                 </ListBox>
                 <TabControl Grid.Column="1" Template="{StaticResource ContentOnlyTabControl}"
@@ -65,41 +64,19 @@
                                         <TextBlock Text="Signed in as: " VerticalAlignment="Center"/>
                                         <TextBlock Text="{Binding Username}" FontWeight="Bold" VerticalAlignment="Center"/>
                                     </StackPanel>
-                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                                         <Button Content="Sign In" MinWidth="80" Padding="12,4" Margin="0,0,8,0" Click="SignIn_Click"/>
                                         <Button Content="Sign Out" MinWidth="80" Padding="12,4" Click="SignOut_Click"/>
                                     </StackPanel>
-                                    <TextBlock Style="{StaticResource NoteText}" FontWeight="Bold" Margin="0,0,0,4" Text="How your login is used"/>
-                                    <TextBlock Style="{StaticResource NoteText}"
-                                               Text="You sign in on Backloggd's own sign-in page, shown inside Playnite. BackloggdSync doesn't read or store your password."/>
-                                    <TextBlock Style="{StaticResource NoteText}"
-                                               Text="After you sign in, Playnite's built-in browser keeps your Backloggd session (a login cookie) on this PC, the same way a web browser remembers that you're signed in. BackloggdSync uses that session only to talk to backloggd.com: to read your games' statuses and logs, and to save the changes you make."/>
-                                    <TextBlock Style="{StaticResource NoteText}"
-                                               Text="Your login and your Backloggd data are never sent to any other server or shared with anyone. Sign Out removes the session from this PC."/>
+                                    <TextBlock Style="{StaticResource NoteText}" Text="Sign-in opens Backloggd's own page. Sign Out removes the session from this PC."/>
                                 </StackPanel>
                             </ScrollViewer>
                         </TabItem>
                         <TabItem>
                             <ScrollViewer Style="{StaticResource SectionPage}">
                                 <StackPanel>
-                                    <CheckBox Content="Sync status on Playnite startup" IsChecked="{Binding Settings.SyncOnStartup}" Margin="0,0,0,4"/>
-                                    <TextBlock Style="{StaticResource NoteText}" Margin="24,0,0,12"
-                                               Text="Each time Playnite starts, BackloggdSync reads the current Backloggd status (Playing, Backlog, Wishlist, Played) of every linked game in the background. This keeps the checkmarks in the BackloggdSync menu and the Linked games list up to date if you changed something on the Backloggd website. It takes a few seconds per game."/>
-                                    <Button Content="Sync All Now" MinWidth="80" Padding="12,4" HorizontalAlignment="Left" Click="SyncAll_Click" Margin="0,0,0,4"/>
-                                    <TextBlock Style="{StaticResource NoteText}"
-                                               Text="Does the same right now, with a progress bar."/>
-                                    <TextBlock Style="{StaticResource NoteText}"
-                                               Text="Syncing only reads from Backloggd: it doesn't change anything on Backloggd or in Playnite. Links to games you've removed from Playnite are cleaned up along the way. To copy statuses between Playnite and Backloggd, use the two status pages."/>
-                                </StackPanel>
-                            </ScrollViewer>
-                        </TabItem>
-                        <TabItem>
-                            <ScrollViewer Style="{StaticResource SectionPage}">
-                                <StackPanel>
-                                    <TextBlock Style="{StaticResource NoteText}"
-                                               Text="What each Playnite Completion Status sets on Backloggd. Leave a column as &quot;Unchanged&quot; to leave that part of the Backloggd status alone."/>
-                                    <CheckBox Content="Automatically apply when a game's Completion Status changes"
-                                              IsChecked="{Binding Settings.AutoApplyStatusMappings}" Margin="0,0,0,8"/>
+                                    <TextBlock Style="{StaticResource NoteText}" Text="What each Completion Status sets on Backloggd. &quot;Unchanged&quot; leaves that part alone."/>
+                                    <CheckBox Content="Apply automatically when a game's Completion Status changes" IsChecked="{Binding Settings.AutoApplyStatusMappings}" Margin="0,0,0,8"/>
                                     <DataGrid ItemsSource="{Binding StatusMappingRows}"
                                                                   AutoGenerateColumns="False"
                                                                   HeadersVisibility="Column"
@@ -153,16 +130,19 @@
                                                             </DataGrid.Columns>
                                                         </DataGrid>
                                     <Button Content="Apply Mappings Now" MinWidth="80" Padding="12,4" HorizontalAlignment="Left" Margin="0,8,0,4" Click="ApplyStatusMappings_Click"/>
-                                    <TextBlock Style="{StaticResource NoteText}"
-                                               Text="Applies these rules to every linked game now. You'll see a list of the changes to confirm first."/>
+                                    <TextBlock Style="{StaticResource NoteText}" Text="Applies to all linked games. Shows the changes to confirm first."/>
                                 </StackPanel>
                             </ScrollViewer>
                         </TabItem>
                         <TabItem>
                             <ScrollViewer Style="{StaticResource SectionPage}">
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource NoteText}"
-                                               Text="Sets a game's Playnite Completion Status from its current Backloggd status. Rows left as &quot;(No change)&quot; are ignored."/>
+                                    <CheckBox Content="Refresh statuses on Playnite startup" IsChecked="{Binding Settings.SyncOnStartup}" Margin="0,0,0,4"/>
+                                    <TextBlock Style="{StaticResource NoteText}" Margin="24,0,0,12" Text="Reads each linked game's Backloggd status in the background. Changes nothing."/>
+                                    <Button Content="Refresh All Now" MinWidth="80" Padding="12,4" HorizontalAlignment="Left" Margin="0,0,0,4" Click="SyncAll_Click"/>
+                                    <TextBlock Style="{StaticResource NoteText}" Text="Same, right now."/>
+                                    <TextBlock Text="Completion Status from Backloggd" FontWeight="Bold" Margin="0,12,0,6"/>
+                                    <TextBlock Style="{StaticResource NoteText}" Text="Sets Playnite's Completion Status from the Backloggd status. &quot;(No change)&quot; rows are ignored."/>
                                     <DataGrid ItemsSource="{Binding PullStatusMappingRows}"
                                                                   AutoGenerateColumns="False"
                                                                   HeadersVisibility="Column"
@@ -188,16 +168,14 @@
                                                             </DataGrid.Columns>
                                                         </DataGrid>
                                     <Button Content="Pull from Backloggd Now" MinWidth="80" Padding="12,4" HorizontalAlignment="Left" Margin="0,8,0,4" Click="PullFromBackloggd_Click"/>
-                                    <TextBlock Style="{StaticResource NoteText}"
-                                               Text="Reads every linked game's Backloggd status and applies these rules. You'll see a list of the changes to confirm first."/>
+                                    <TextBlock Style="{StaticResource NoteText}" Text="Applies to all linked games. Shows the changes to confirm first."/>
                                 </StackPanel>
                             </ScrollViewer>
                         </TabItem>
                         <TabItem>
                             <ScrollViewer Style="{StaticResource SectionPage}">
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource NoteText}"
-                                               Text="Sets the Time Played of each game's CURRENT log on Backloggd to exactly the playtime Playnite has recorded, to the minute."/>
+                                    <TextBlock Style="{StaticResource NoteText}" Text="Sets the CURRENT log's Time Played to Playnite's playtime."/>
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
                                         <TextBlock Text="After closing a game:" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                         <ComboBox MinWidth="240" SelectedValuePath="Tag" SelectedValue="{Binding Settings.PlaytimeAfterGame}">
@@ -206,19 +184,12 @@
                                             <ComboBoxItem Content="Off" Tag="{x:Static local:PlaytimeAutoSync.Off}"/>
                                         </ComboBox>
                                     </StackPanel>
-                                    <TextBlock Style="{StaticResource NoteText}"
-                                               Text="Sessions shorter than a minute are ignored: some games start through a launcher that makes Playnite think the game closed right away."/>
+                                    <TextBlock Style="{StaticResource NoteText}" Text="Sessions under a minute are ignored."/>
                                     <CheckBox Content="Show a notification after playtime is synced" IsChecked="{Binding Settings.PlaytimeNotifyOnSuccess}" Margin="0,0,0,4"/>
-                                    <TextBlock Style="{StaticResource NoteText}" Margin="24,0,0,12"
-                                               Text="Applies to syncing after closing a game. If a sync fails, you're always notified."/>
+                                    <TextBlock Style="{StaticResource NoteText}" Margin="24,0,0,12" Text="Failed syncs always notify."/>
                                     <Button Content="Push Playtime for All Linked Games" MinWidth="80" Padding="12,4" HorizontalAlignment="Left" Margin="0,0,0,4" Click="PushPlaytimeAll_Click"/>
-                                    <TextBlock Style="{StaticResource NoteText}"
-                                               Text="Checks every linked game first and shows what would change, including games whose time would go down, before anything is saved."/>
-                                    <TextBlock Style="{StaticResource NoteText}" FontWeight="Bold" Margin="0,4,0,4" Text="Skipped games"/>
-                                    <TextBlock Style="{StaticResource NoteText}"
-                                               Text="Logs with &quot;Sync sessions&quot; turned on: their time is the sum of their journal days, and BackloggdSync only writes a log's total, not journal days. Turn off Sync sessions for that log on Backloggd if you want BackloggdSync to manage it."/>
-                                    <TextBlock Style="{StaticResource NoteText}"
-                                               Text="Games with no log on Backloggd yet, and games with no playtime in Playnite."/>
+                                    <TextBlock Style="{StaticResource NoteText}" Text="Shows what would change first, including any decreases."/>
+                                    <TextBlock Style="{StaticResource NoteText}" Text="Skipped: logs with Sync sessions on, games with no log, games with no Playnite playtime."/>
                                 </StackPanel>
                             </ScrollViewer>
                         </TabItem>
@@ -241,7 +212,7 @@
                         <TabItem>
                             <DockPanel Margin="16,8,16,16" LastChildFill="True">
                                     <TextBlock DockPanel.Dock="Top" Style="{StaticResource NoteText}"
-                                               Text="Playnite games linked to a Backloggd game. To link another game, right-click it in your library → BackloggdSync → Link to Backloggd."/>
+                                               Text="To link a game: right-click it → BackloggdSync → Link to Backloggd."/>
                                     <DataGrid ItemsSource="{Binding MappedGames}"
                                                               AutoGenerateColumns="False"
                                                               IsReadOnly="False"
@@ -302,7 +273,7 @@
                                 <StackPanel>
                                     <CheckBox Content="Enable debug logging" IsChecked="{Binding Settings.IsDebugMode}" Margin="0,0,0,4"/>
                                     <TextBlock Style="{StaticResource NoteText}" Margin="24,0,0,12"
-                                               Text="Writes more detail to Playnite's extensions.log. Turn it on when reporting a problem."/>
+                                               Text="Adds detail to extensions.log. Useful when reporting a problem."/>
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                                         <TextBlock Text="Plugin data folder: " VerticalAlignment="Center"/>
                                         <TextBlock Text="{Binding LogFilePath}" VerticalAlignment="Center" Opacity="0.7" Margin="4,0,8,0"
@@ -317,7 +288,7 @@
                                 <StackPanel>
                                     <Button Content="Collect Diagnostics" MinWidth="80" Padding="12,4" HorizontalAlignment="Left" Margin="0,0,0,4" Click="CollectDiagnostics_Click"/>
                                     <TextBlock Style="{StaticResource NoteText}"
-                                               Text="Checks the connection to Backloggd and your sign-in, and shows a report you can copy."/>
+                                               Text="Checks the connection and sign-in; shows a report to copy."/>
                                     <Button x:Name="RunTestsButton" Content="Run Integration Tests" HorizontalAlignment="Left"
                                             Visibility="Collapsed" Click="RunTestsButton_Click"/>
                                 </StackPanel>

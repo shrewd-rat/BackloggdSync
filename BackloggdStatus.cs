@@ -221,7 +221,7 @@ namespace BackloggdSync
 
             Settings.OnSyncAllRequested = () => PlayniteApi.Dialogs.ActivateGlobalProgress(
                 args => SyncAll(args),
-                new GlobalProgressOptions("Syncing all games…", cancelable: true));
+                new GlobalProgressOptions("Refreshing statuses from Backloggd…", cancelable: true));
 
             Settings.OnApplyStatusMappingsRequested = () =>
             {
@@ -406,10 +406,10 @@ namespace BackloggdSync
                 yield return new MainMenuItem
                 {
                     MenuSection = "@BackloggdSync",
-                    Description = "Sync All",
+                    Description = "Refresh All Statuses",
                     Action = _ => PlayniteApi.Dialogs.ActivateGlobalProgress(
                         progress => SyncAll(progress),
-                        new GlobalProgressOptions("Syncing all games…", cancelable: true))
+                        new GlobalProgressOptions("Refreshing statuses from Backloggd…", cancelable: true))
                 };
 
                 yield return new MainMenuItem

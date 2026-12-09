@@ -18,7 +18,7 @@ BackloggdSync started as a fork of [Backloggd Status](https://github.com/reubens
 - Set or unset **Playing**, **Backlog**, and **Wishlist** statuses from the game context menu
 - Set a **Played** sub-status: Played, Completed, Retired, Shelved, or Abandoned
 - Remove a Played sub-status
-- **Refresh Status** for a single game, or **Sync All** to pull current Backloggd state for your entire library
+- **Refresh Status** for a single game, or **Refresh All Statuses** to re-read the current Backloggd state for your whole library
 - Active statuses are marked with ✓ in the context menu
 - Optional auto-sync on Playnite startup
 - **Status Mapping**: Map Playnite's built-in completion Status to Backloggd's
@@ -54,9 +54,9 @@ Right-click a linked game and use the **BackloggdSync** submenu to set or change
 
 ## Playnite Completion status syncing
 
-Open the extension settings at **Status → Backloggd**. Use the table to pick what each Playnite Completion Status should set on Backloggd — for example, map "Playing" to `Playing: On`, `Backlog: Unchanged`, `Wishlist: Off`. Once configured, changing a linked game's Completion Status in Playnite automatically updates the Backloggd Status (this can be turned off), or you can review and apply it to your whole library at once with **Apply Mappings Now**.
+Open the extension settings at **Sync to Backloggd**. Use the table to pick what each Playnite Completion Status should set on Backloggd — for example, map "Playing" to `Playing: On`, `Backlog: Unchanged`, `Wishlist: Off`. Once configured, changing a linked game's Completion Status in Playnite automatically updates the Backloggd Status (this can be turned off), or you can review and apply it to your whole library at once with **Apply Mappings Now**.
 
-To sync the other direction, use **Backloggd → Status**: map each Backloggd status to a Completion Status, then click **Pull from Backloggd Now** to update Playnite from your current Backloggd state.
+To sync the other direction, use **Sync from Backloggd**: map each Backloggd status to a Completion Status, then click **Pull from Backloggd Now** to update Playnite from your current Backloggd state.
 
 ## Playtime syncing
 
@@ -80,19 +80,31 @@ Settings are split into tabs, with sections listed on the left.
 | Tab → Section | Setting | Description |
 | --- | --- | --- |
 | BackloggdSync → Account | Sign In / Sign Out | Authenticate with your Backloggd account. Explains how the login is used. |
-| BackloggdSync → Sync | Sync status on Playnite startup | Read the Backloggd status of every linked game when Playnite opens (read-only) |
-| BackloggdSync → Sync | Sync All Now | The same, right now |
-| BackloggdSync → Status → Backloggd | Status mapping | Per Completion Status, set the desired Playing / Backlog / Wishlist / Played state on Backloggd |
-| BackloggdSync → Status → Backloggd | Automatically apply | Push the mapped status to Backloggd as soon as a linked game's Completion Status changes |
-| BackloggdSync → Status → Backloggd | Apply Mappings Now | Previews, then pushes, status mappings to every linked game |
-| BackloggdSync → Backloggd → Status | Pull mapping | Map each Backloggd status to a Playnite Completion Status |
-| BackloggdSync → Backloggd → Status | Pull from Backloggd Now | Previews, then pulls, Backloggd status into Playnite for every linked game |
+| BackloggdSync → Sync to Backloggd | Status mapping | Per Completion Status, set the desired Playing / Backlog / Wishlist / Played state on Backloggd |
+| BackloggdSync → Sync to Backloggd | Apply automatically | Push the mapped status to Backloggd as soon as a linked game's Completion Status changes |
+| BackloggdSync → Sync to Backloggd | Apply Mappings Now | Previews, then pushes, status mappings to every linked game |
+| BackloggdSync → Sync from Backloggd | Refresh statuses on Playnite startup | Re-read the Backloggd status of every linked game when Playnite opens |
+| BackloggdSync → Sync from Backloggd | Refresh All Now | The same, right now |
+| BackloggdSync → Sync from Backloggd | Completion Status from Backloggd | Map each Backloggd status to a Playnite Completion Status |
+| BackloggdSync → Sync from Backloggd | Pull from Backloggd Now | Previews, then pulls, Backloggd status into Playnite for every linked game |
 | BackloggdSync → Playtime | After closing a game | *Always ask*, *Sync playtime automatically* or *Off* |
 | BackloggdSync → Playtime | Show a notification after playtime is synced | Confirmation after a sync when a game closes (failures are always shown) |
 | BackloggdSync → Playtime | Push Playtime for All Linked Games | Previews, then pushes, playtime for every linked game |
 | Linked games | Linked games | All linked games with their current status; unlink from here |
 | Debug → Logging | Enable debug logging | More detail in `extensions.log`; also shows a before/after report after applying or pulling mappings |
 | Debug → Diagnostics | Collect Diagnostics | Checks the connection to Backloggd and your sign-in |
+
+## How your login is used
+
+- You sign in on Backloggd's own sign-in page, shown inside Playnite. BackloggdSync doesn't read or store your password.
+- After you sign in, Playnite's built-in browser keeps your Backloggd session (a login cookie) on your PC, the same way a web browser remembers that you're signed in.
+- BackloggdSync uses that session only to talk to backloggd.com: to read your games' statuses and logs, and to save the changes you make.
+- Your login and your Backloggd data are never sent to any other server or shared with anyone.
+- **Sign Out** (Settings → Account) removes the session from your PC.
+
+## What the status refresh does
+
+**Refresh statuses on Playnite startup** and **Refresh All Now** (Settings → Sync from Backloggd) re-read the Backloggd status (Playing, Backlog, Wishlist, Played) of every linked game. This keeps the checkmarks in the BackloggdSync menu and the Linked games list current, for example after you changed something on the Backloggd website. A refresh only reads: it doesn't change anything on Backloggd or in Playnite. Links to games you've removed from Playnite are cleaned up along the way. It takes a few seconds per game. On startup, it runs in the background.
 
 ## Known Limitations
 
