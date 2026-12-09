@@ -26,21 +26,17 @@ BackloggdSync started as a fork of [Backloggd Status](https://github.com/reubens
 
 ## Requirements
 
-- [Playnite](https://playnite.link/) 6.x
+- [Playnite](https://playnite.link/) 10
 - A [Backloggd](https://backloggd.com/) account
 
 ## Installation
 
-### From the Playnite Addon Browser (recommended)
+1. Download the latest `.pext` file from the [Releases](https://github.com/slick-rat/BackloggdSync/releases) page.
+2. Double-click it, or drag it onto the Playnite window, to install.
 
-1. Open Playnite and go to **Main Menu → Add-ons…**
-2. Search for **BackloggdSync** under the Generic section.
-3. Click **Install**.
+BackloggdSync isn't listed in Playnite's built-in add-on browser yet.
 
-### Manual install
-
-1. Download the `.pext` file from the [Releases](https://github.com/slick-rat/BackloggdSync/releases) page.
-2. Drag the file onto the Playnite window, or open it with Playnite, to install.
+**Switching from Backloggd Status?** Install BackloggdSync. On first start it offers to import your game links and status mappings. Then disable Backloggd Status in **Add-ons → Installed → Generic**, so the two don't both update Backloggd.
 
 ## Getting Started
 
@@ -58,15 +54,15 @@ Right-click a linked game and use the **BackloggdSync** submenu to set or change
 
 ## Playnite Completion status syncing
 
-Open the extension settings and enable **Status Mapping**. Use the table to pick what each Playnite Completion Status should set on Backloggd — for example, map "Playing" to `Playing: On`, `Backlog: Unchanged`, `Wishlist: Off`. Once configured, changing a linked game's Completion Status in Playnite automatically updates the Backloggd Status (this can be turned off), or you can review and apply it to your whole library at once with **Apply Mappings Now**.
+Open the extension settings at **Status → Backloggd**. Use the table to pick what each Playnite Completion Status should set on Backloggd — for example, map "Playing" to `Playing: On`, `Backlog: Unchanged`, `Wishlist: Off`. Once configured, changing a linked game's Completion Status in Playnite automatically updates the Backloggd Status (this can be turned off), or you can review and apply it to your whole library at once with **Apply Mappings Now**.
 
-To sync the other direction, use **Pull from Backloggd**: map each Backloggd status to a Completion Status, then click **Pull from Backloggd Now** to update Playnite from your current Backloggd state.
+To sync the other direction, use **Backloggd → Status**: map each Backloggd status to a Completion Status, then click **Pull from Backloggd Now** to update Playnite from your current Backloggd state.
 
 ## Playtime syncing
 
 BackloggdSync sets the **Time Played** of a game's **CURRENT** log on Backloggd (the one the log editor marks as CURRENT) to exactly the playtime Playnite has recorded, to the minute. It syncs, it doesn't add: if Playnite has less time than Backloggd, the Backloggd time goes down.
 
-- **After closing a game**: BackloggdSync asks whether to sync the new playtime (with a *Never ask again* option). Choose *Always ask*, *Sync playtime automatically* or *Off* in **Settings → Playtime**. Sessions shorter than a minute are ignored.
+- **After closing a game**: BackloggdSync asks whether to sync the new playtime (with a *Never ask again* option). Choose *Always ask*, *Sync playtime automatically* or *Off* in **Settings → Playtime**. Sessions shorter than a minute are ignored. A notification confirms each sync; you can turn that off in the same place (failed syncs are always notified).
 - **One game**: right-click it → **BackloggdSync → Push playtime to Backloggd**.
 - **All linked games**: **Main Menu → Extensions → BackloggdSync → Push playtime for all linked games**, or the button in **Settings → Playtime**. It checks every game first and shows what would change, including any games whose time would go down, before saving anything.
 
@@ -92,6 +88,7 @@ Settings are split into tabs, with sections listed on the left.
 | BackloggdSync → Backloggd → Status | Pull mapping | Map each Backloggd status to a Playnite Completion Status |
 | BackloggdSync → Backloggd → Status | Pull from Backloggd Now | Previews, then pulls, Backloggd status into Playnite for every linked game |
 | BackloggdSync → Playtime | After closing a game | *Always ask*, *Sync playtime automatically* or *Off* |
+| BackloggdSync → Playtime | Show a notification after playtime is synced | Confirmation after a sync when a game closes (failures are always shown) |
 | BackloggdSync → Playtime | Push Playtime for All Linked Games | Previews, then pushes, playtime for every linked game |
 | Linked games | Linked games | All linked games with their current status; unlink from here |
 | Debug → Logging | Enable debug logging | More detail in `extensions.log`; also shows a before/after report after applying or pulling mappings |
@@ -104,6 +101,16 @@ Settings are split into tabs, with sections listed on the left.
 - Each status update makes a live request to Backloggd and takes approximately 3–6 seconds; applying a mapping that changes multiple dimensions (Playing/Backlog/Wishlist/Played) makes one request per dimension. So large libraries can take a long time when applying changes.
 
 ## Development
+
+### Building
+
+You need Windows with:
+- Visual Studio 2022 or newer (Community is fine) with the **.NET desktop development** workload
+- the **.NET Framework 4.6.2 Developer Pack**. Playnite add-ons target 4.6.2. If Visual Studio offers to retarget the project to a newer .NET Framework, decline: install the developer pack instead.
+
+Open `BackloggdStatus.sln`, choose the **Release** configuration and build. The add-on ends up in `bin\Release`. For a quick test, copy that folder's contents into `%AppData%\Playnite\Extensions\BackloggdSync` while Playnite is closed.
+
+(The solution and project files keep the original add-on's file names; the built add-on is `BackloggdSync.dll`.)
 
 ### Branches
 
@@ -125,14 +132,21 @@ The version lives in **one place**: the `Version:` line in [extension.yaml](exte
 ### Releasing `X.Y.Z`
 
 1. On `dev`: set `Version: X.Y.Z` in `extension.yaml` and add a new entry at the top of `Packages` in [manifests/Generic_BackloggdSync.yaml](manifests/Generic_BackloggdSync.yaml) (version, date, changelog, `PackageUrl` ending in `vX.Y.Z/BackloggdSync_v_X_Y_Z.pext`). Commit.
-2. Merge `dev` into `master` (pull request on GitHub).
-3. Tag the merge on `master` and push the tag:
+2. Move `master` up to `dev` and tag it:
    ```
    git checkout master && git pull
+   git merge --ff-only dev
+   git push
    git tag -a vX.Y.Z -m "BackloggdSync X.Y.Z"
    git push origin vX.Y.Z
+   git checkout dev
    ```
-4. Build Release on Windows, zip the `bin/Release` output as `BackloggdSync_v_X_Y_Z.pext`, and attach it to a GitHub Release for tag `vX.Y.Z`.
+3. On Windows, check out `master`, **Rebuild** the Release configuration, and package it with Playnite's Toolbox:
+   ```
+   & "$env:LOCALAPPDATA\Playnite\Toolbox.exe" pack "<repo>\bin\Release" "$HOME\Desktop"
+   ```
+   Rename the result to `BackloggdSync_v_X_Y_Z.pext`. The store manifest expects exactly that name.
+4. Create a GitHub Release for tag `vX.Y.Z`, attach the `.pext`, and publish.
 
 ## Contributing
 
