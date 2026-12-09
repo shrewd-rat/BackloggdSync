@@ -299,6 +299,11 @@ namespace BackloggdSync
         private void NotifyPlaytimeResult(Game game, PlaytimeResult result)
         {
             if (result.Reason == "unchanged") return; // nothing happened, nothing to say
+            if (result.Ok && !Settings.Settings.PlaytimeNotifyOnSuccess)
+            {
+                logger.Info($"Playtime synced for '{game.Name}' (success notification turned off).");
+                return; // failures below are always shown, so nothing fails silently
+            }
             PlayniteApi.Notifications.Add(new NotificationMessage(
                 $"BackloggdSync_playtime_{game.Id}",
                 DescribeResult(game, result),

@@ -208,6 +208,9 @@
                                     </StackPanel>
                                     <TextBlock Style="{StaticResource NoteText}"
                                                Text="Sessions shorter than a minute are ignored: some games start through a launcher that makes Playnite think the game closed right away."/>
+                                    <CheckBox Content="Show a notification after playtime is synced" IsChecked="{Binding Settings.PlaytimeNotifyOnSuccess}" Margin="0,0,0,4"/>
+                                    <TextBlock Style="{StaticResource NoteText}" Margin="24,0,0,12"
+                                               Text="Applies to syncing after closing a game. If a sync fails, you're always notified."/>
                                     <Button Content="Push Playtime for All Linked Games" MinWidth="80" Padding="12,4" HorizontalAlignment="Left" Margin="0,0,0,4" Click="PushPlaytimeAll_Click"/>
                                     <TextBlock Style="{StaticResource NoteText}"
                                                Text="Checks every linked game first and shows what would change, including games whose time would go down, before anything is saved."/>
