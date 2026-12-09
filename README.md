@@ -68,9 +68,10 @@ BackloggdSync sets the **Time Played** of a game's **CURRENT** log on Backloggd 
 - **One game**: right-click it → **BackloggdSync → Push playtime to Backloggd**.
 - **All linked games**: **Main Menu → Extensions → BackloggdSync → Push playtime for all linked games**, or the button in **Settings → Playtime**. It checks every game first and shows what would change, including any games whose time would go down, before saving anything.
 
+**Games with no log on Backloggd yet** (nothing logged, or only a status like Backlog or Wishlist): BackloggdSync asks before creating one. *Push playtime for all linked games* lists them in its preview instead. The new log is called **Log** and gets the game's Playnite playtime. Its platform comes from Playnite: if the game was released on that platform, it's set as the log's **Platform**, otherwise as **Played on** (e.g. an emulated game). The game's status on Backloggd isn't changed.
+
 Skipped games:
 - **Logs with "Sync sessions" on.** Their time is the sum of their journal days, and BackloggdSync only writes a log's total time, not journal days. Turn off Sync sessions for that log on Backloggd if you want BackloggdSync to manage it.
-- **Games with no log on Backloggd yet.** Create a log on Backloggd first.
 - **Games with no playtime in Playnite.**
 
 For games from launchers like Steam, Playnite imports the playtime from the launcher, so the synced time matches what the launcher counted.
@@ -111,7 +112,6 @@ Settings are split into tabs, with sections listed on the left.
 ## Known Limitations
 
 - Games must be linked to Backloggd manually; there is no automatic title matching.
-- Playtime sync can't create a new log yet: games need an existing log on Backloggd.
 - Each status update makes a live request to Backloggd and takes approximately 3–6 seconds; applying a mapping that changes multiple dimensions (Playing/Backlog/Wishlist/Played) makes one request per dimension. So large libraries can take a long time when applying changes.
 
 ## Development

@@ -81,6 +81,13 @@ namespace BackloggdSync
                     if (game == null || link == null) return;
 
                     var result = PushPlaytime(game, link, dryRun: false);
+                    if (result.NeedsNewLog)
+                    {
+                        bool create = false;
+                        Application.Current.Dispatcher.Invoke(() => create = AskToCreateLog(game, result));
+                        if (!create) return;
+                        result = PushPlaytime(game, link, dryRun: false, createIfMissing: true);
+                    }
                     NotifyPlaytimeResult(game, result);
                 }
                 catch (Exception ex)
@@ -151,9 +158,30 @@ namespace BackloggdSync
                 result = PushPlaytime(fresh, bg, dryRun: false);
             }, new GlobalProgressOptions($"Pushing playtime for {game.Name}…", cancelable: false));
 
+            if (result != null && result.NeedsNewLog)
+            {
+                if (!AskToCreateLog(game, result)) return;
+                PlayniteApi.Dialogs.ActivateGlobalProgress(progress =>
+                {
+                    progress.IsIndeterminate = true;
+                    var fresh = PlayniteApi.Database.Games.Get(game.Id) ?? game;
+                    result = PushPlaytime(fresh, bg, dryRun: false, createIfMissing: true);
+                }, new GlobalProgressOptions($"Creating a log for {game.Name}…", cancelable: false));
+            }
+
             if (result != null)
                 PlayniteApi.Dialogs.ShowMessage(DescribeResult(game, result), "BackloggdSync",
                     MessageBoxButton.OK, result.Ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
+        }
+
+        /// <summary>Asks before creating a game's first Backloggd log. Call on the UI thread.</summary>
+        private bool AskToCreateLog(Game game, PlaytimeResult r)
+        {
+            return PlayniteApi.Dialogs.ShowMessage(
+                $"\"{game.Name}\" has no log on Backloggd yet.\n\n" +
+                $"Create one (\"Log\") with {PlaytimeResult.FormatMinutes(r.NewMinutes)}? " +
+                "The game's status on Backloggd stays as it is.",
+                "BackloggdSync", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
         }
 
         // ── Menu: all linked games ───────────────────────────────────────────
@@ -187,11 +215,18 @@ namespace BackloggdSync
             }, new GlobalProgressOptions("Checking playtime on Backloggd…", cancelable: true) { IsIndeterminate = false });
             if (preview.Canceled) return;
 
-            var toPush = rows.Where(r => r.Result.WouldChange).ToList();
-            var lower = toPush.Where(r => r.Result.IsLower).ToList();
+            var toUpdate = rows.Where(r => r.Result.WouldChange).ToList();
+            var toCreate = rows.Where(r => r.Result.NeedsNewLog).ToList();
+            var toPush = toUpdate.Concat(toCreate).ToList();
+            var lower = toUpdate.Where(r => r.Result.IsLower).ToList();
 
             var sb = new StringBuilder();
-            sb.AppendLine($"{toPush.Count} game(s) will get a new Time Played on their CURRENT Backloggd log.");
+            sb.AppendLine($"{toUpdate.Count} game(s) will get a new Time Played on their CURRENT Backloggd log.");
+            if (toCreate.Count > 0)
+            {
+                sb.AppendLine($"{toCreate.Count} game(s) have no log yet and will get a new one (\"Log\", with their Playnite playtime; status unchanged):");
+                sb.AppendLine("  " + string.Join(", ", toCreate.Take(8).Select(r => r.Game.Name)) + (toCreate.Count > 8 ? ", …" : ""));
+            }
             if (lower.Count > 0)
             {
                 sb.AppendLine();
@@ -225,7 +260,7 @@ namespace BackloggdSync
                     var row = toPush[i];
                     progress.CurrentProgressValue = i + 1;
                     progress.Text = $"Pushing playtime… {i + 1}/{toPush.Count}\n{row.Game.Name}";
-                    var result = PushPlaytime(row.Game, row.Link, dryRun: false);
+                    var result = PushPlaytime(row.Game, row.Link, dryRun: false, createIfMissing: row.Result.NeedsNewLog);
                     if (result.Ok) saved++;
                     else failed.Add($"{row.Game.Name}: {DescribeReason(result)}");
                 }
@@ -249,7 +284,6 @@ namespace BackloggdSync
                 new { Label = "already match",                                 List = rows.Where(r => r.Result.Reason == "unchanged").ToList(), ShowNames = false },
                 new { Label = "have no Playnite playtime",                     List = rows.Where(r => r.Result.Reason == "no-playtime").ToList(), ShowNames = false },
                 new { Label = "have \"Sync sessions\" on (journal-based time)", List = rows.Where(r => r.Result.Reason == "sync-sessions").ToList(), ShowNames = true },
-                new { Label = "have no log on Backloggd yet",                  List = rows.Where(r => r.Result.Reason == "no-log").ToList(), ShowNames = true },
                 new { Label = "could not be checked",                          List = rows.Where(r => !r.Result.Ok && !new[] { "no-playtime", "sync-sessions", "no-log" }.Contains(r.Result.Reason)).ToList(), ShowNames = true }
             };
             bool header = false;
@@ -267,7 +301,7 @@ namespace BackloggdSync
         // ── Core ─────────────────────────────────────────────────────────────
 
         /// <summary>Pushes (or previews) one game's playtime. Safe to call from a background thread.</summary>
-        private PlaytimeResult PushPlaytime(Game game, BackloggdGame link, bool dryRun)
+        private PlaytimeResult PushPlaytime(Game game, BackloggdGame link, bool dryRun, bool createIfMissing = false)
         {
             long minutes = ToMinutes(game.Playtime);
             if (minutes <= 0)
@@ -284,7 +318,8 @@ namespace BackloggdSync
                             return PlaytimeResult.Fail("no-game-id", "Could not read the game's id from its Backloggd page.");
                         SavePluginSettings(Settings.Settings);
                     }
-                    return backloggdAPI.SyncPlaytime(link.BackloggdGameId.Value, minutes, dryRun);
+                    return backloggdAPI.SyncPlaytime(link.BackloggdGameId.Value, minutes, dryRun,
+                        createIfMissing, link.BackloggdUrl, PlatformHints(game));
                 });
             }
             catch (Exception ex)
@@ -295,6 +330,47 @@ namespace BackloggdSync
         }
 
         private static long ToMinutes(ulong playtimeSeconds) => (long)(playtimeSeconds / 60);
+
+        // Playnite platform specification id → Backloggd platform code (as in its platform list).
+        private static readonly Dictionary<string, string> BackloggdPlatformBySpecId =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "pc_windows", "win" }, { "pc_linux", "linux" }, { "macintosh", "mac" }, { "pc_dos", "dos" },
+            { "sony_playstation", "ps" }, { "sony_playstation2", "ps2" }, { "sony_playstation3", "ps3" },
+            { "sony_playstation4", "ps4--1" }, { "sony_playstation5", "ps5" }, { "sony_psp", "psp" }, { "sony_vita", "psvita" },
+            { "xbox", "xbox" }, { "xbox360", "xbox360" }, { "xbox_one", "xboxone" }, { "xbox_series", "series-x-s" },
+            { "nintendo_switch", "switch" }, { "nintendo_switch2", "switch-2" }, { "nintendo_3ds", "3ds" }, { "nintendo_ds", "nds" },
+            { "nintendo_wii", "wii" }, { "nintendo_wiiu", "wiiu" }, { "nintendo_gamecube", "ngc" }, { "nintendo_64", "n64" },
+            { "nintendo_nes", "nes" }, { "nintendo_super_nes", "snes" }, { "nintendo_gameboy", "gb" },
+            { "nintendo_gameboycolor", "gbc" }, { "nintendo_gameboyadvance", "gba" }, { "nintendo_virtualboy", "virtualboy" },
+            { "sega_genesis", "genesis-slash-megadrive" }, { "sega_saturn", "saturn" }, { "sega_dreamcast", "dc" },
+            { "sega_mastersystem", "sms" }, { "sega_gamegear", "gamegear" }, { "sega_cd", "sega-cd" }, { "sega_32x", "sega32" },
+            { "android", "android" }, { "apple_ios", "ios" }, { "atari_2600", "atari2600" }, { "atari_jaguar", "jaguar" },
+            { "atari_lynx", "lynx" }, { "commodore_64", "c64" }, { "commodore_amiga", "amiga" }, { "nec_turbografx_16", "turbografx16--1" }
+        };
+
+        /// <summary>
+        /// The game's Playnite platforms as Backloggd platform codes or names, most likely first.
+        /// Used only when creating a new log; unknown platforms are left out.
+        /// </summary>
+        private static List<string> PlatformHints(Game game)
+        {
+            var hints = new List<string>();
+            foreach (var platform in game.Platforms ?? new List<Platform>())
+            {
+                if (!string.IsNullOrEmpty(platform.SpecificationId) &&
+                    BackloggdPlatformBySpecId.TryGetValue(platform.SpecificationId, out string code))
+                    hints.Add(code);
+                if (string.IsNullOrEmpty(platform.Name)) continue;
+                // Names as a fallback: Backloggd says "PlayStation 4", Playnite "Sony PlayStation 4".
+                string name = platform.Name.Trim();
+                hints.Add(name);
+                foreach (var prefix in new[] { "Sony ", "Microsoft " })
+                    if (name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) hints.Add(name.Substring(prefix.Length));
+                if (name.Equals("PC (Windows)", StringComparison.OrdinalIgnoreCase)) hints.Add("win");
+            }
+            return hints.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
 
         private void NotifyPlaytimeResult(Game game, PlaytimeResult result)
         {
@@ -315,6 +391,9 @@ namespace BackloggdSync
             string log = string.IsNullOrEmpty(r.LogTitle) ? "current log" : $"log \"{r.LogTitle}\"";
             switch (r.Reason)
             {
+                case "created":
+                    return $"BackloggdSync: {game.Name} — created a log with {PlaytimeResult.FormatMinutes(r.NewMinutes)}" +
+                           (string.IsNullOrEmpty(r.PlatformName) ? "." : $" ({r.PlatformName}).");
                 case "saved":
                     return $"BackloggdSync: {game.Name} — {log} set to {PlaytimeResult.FormatMinutes(r.NewMinutes)} " +
                            $"(was {PlaytimeResult.FormatMinutes(r.OldMinutes)}).";
@@ -332,7 +411,7 @@ namespace BackloggdSync
                 case "no-playtime":   return "Playnite has no playtime for this game.";
                 case "sync-sessions": return "this log has \"Sync sessions\" on, so its time is the sum of its journal days. " +
                                              "Turn off Sync sessions for this log on Backloggd if you want BackloggdSync to manage it.";
-                case "no-log":        return "the game has no log on Backloggd yet. Create one on Backloggd first.";
+                case "no-log":        return "the game has no log on Backloggd yet.";
                 case "fetch-failed":  return $"Backloggd didn't return the game's logs (HTTP {r.Status}). Are you signed in?";
                 case "no-game-id":    return "could not read the game's id from its Backloggd page.";
                 case "no-user-id":    return "could not find your Backloggd user id — are you signed in?";

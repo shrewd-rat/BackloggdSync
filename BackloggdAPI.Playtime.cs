@@ -1,5 +1,7 @@
 using Playnite.SDK.Data;
 using System;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace BackloggdSync
 {
@@ -24,9 +26,14 @@ namespace BackloggdSync
         public long OldMinutes { get; set; }
         public long NewMinutes { get; set; }
         public long VerifiedMinutes { get; set; } = -1;
+        /// <summary>A new log was created (the game had none).</summary>
+        public bool Created { get; set; }
+        /// <summary>Platform put on a newly created log, if any (e.g. "Windows PC").</summary>
+        public string PlatformName { get; set; }
         public int Status { get; set; }
 
         public bool WouldChange => Reason == "preview";
+        public bool NeedsNewLog => Reason == "no-log";
         public bool IsLower => NewMinutes < OldMinutes;
 
         public static PlaytimeResult Fail(string reason, string message = null) =>
@@ -83,12 +90,16 @@ namespace BackloggdSync
         /// changes hours_played / mins_played on the current entry. Journal days (play_dates) are not
         /// sent, same as the site's quick editor.
         /// </summary>
-        public PlaytimeResult SyncPlaytime(int backloggdGameId, long playtimeMinutes, bool dryRun)
+        public PlaytimeResult SyncPlaytime(int backloggdGameId, long playtimeMinutes, bool dryRun,
+            bool createIfMissing = false, string gameUrl = null, IEnumerable<string> platformHints = null)
         {
             string body = PlaytimeScript
                 .Replace("__GID__", backloggdGameId.ToString())
                 .Replace("__NEWMIN__", Math.Max(0, playtimeMinutes).ToString())
-                .Replace("__DRY__", dryRun ? "true" : "false");
+                .Replace("__DRY__", dryRun ? "true" : "false")
+                .Replace("__CREATE__", createIfMissing ? "true" : "false")
+                .Replace("__GAMEURL__", Serialization.ToJson(gameUrl ?? ""))
+                .Replace("__HINTS__", Serialization.ToJson((platformHints ?? Enumerable.Empty<string>()).ToList()));
 
             string json = RunPageFetch(body, timeoutMs: 30000);
             if (json == null)
@@ -165,9 +176,12 @@ namespace BackloggdSync
             }
         }
 
-        // Placeholders: __GID__ (int), __NEWMIN__ (int), __DRY__ (true/false). Returns a JSON string.
+        // Placeholders: __GID__ (int), __NEWMIN__ (int), __DRY__ / __CREATE__ (true/false),
+        // __GAMEURL__ (JSON string), __HINTS__ (JSON array: Backloggd platform slugs or names,
+        // most likely first). Returns a JSON string.
         private const string PlaytimeScript = @"
-const gid = __GID__, newMin = __NEWMIN__, dry = __DRY__;
+const gid = __GID__, newMin = __NEWMIN__, dry = __DRY__, create = __CREATE__;
+const gameUrl = __GAMEURL__, hints = __HINTS__;
 const token = document.querySelector('meta[name=""csrf-token""]').content;
 const H = { 'X-CSRF-Token': token, 'X-Requested-With': 'XMLHttpRequest' };
 const out = (o) => JSON.stringify(o);
@@ -179,13 +193,83 @@ const readLog = async () => {
   return { status: r.status, json: await r.json() };
 };
 
+const val = (x) => (x === null || x === undefined) ? '' : String(x);
+const editorHtml = async () => {
+  const ed = await fetch('/render-editor/' + gid, { method: 'POST', credentials: 'same-origin',
+    headers: Object.assign({ 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'Accept': '*/*' }, H),
+    body: 'editor_type=quick' });
+  return await ed.text();
+};
+
+// Creates the game's first log ('Log') with the given time, the way the site's quick editor does.
+// The game's status (Playing/Backlog/Wishlist/Played) is sent back unchanged.
+const createLog = async (existing) => {
+  const html = await editorHtml();
+  const m = html.match(/\/api\/user\/(\d+)\/log\//);
+  if (!m) return { ok: false, reason: 'no-user-id' };
+
+  // Platform: Backloggd's own platform list (id, short code, name) from the editor...
+  const byKey = {}, nameById = {};
+  for (const o of html.matchAll(/<option value=(-?\d+) slug=([^ >]+)>([^<]*)<\/option>/g)) {
+    byKey[o[2].toLowerCase()] = o[1]; byKey[o[3].toLowerCase()] = o[1]; nameById[o[1]] = o[3];
+  }
+  // ...and the platforms this game was released on, from its page.
+  let released = [];
+  try {
+    const gp = await (await fetch(gameUrl, { credentials: 'same-origin' })).text();
+    released = [...gp.matchAll(/release_platform:([^\/""'<>\s]+)/g)].map(x => byKey[x[1].toLowerCase()]).filter(Boolean);
+  } catch (e) { }
+  const wanted = hints.map(h => byKey[String(h).toLowerCase()]).filter(Boolean);
+  // Released on it → the log's Platform. Otherwise (e.g. emulated) → 'Played on'.
+  const platform = wanted.find(id => released.includes(id)) || '';
+  const played = platform ? '' : (wanted[0] || '');
+
+  const p = new URLSearchParams();
+  p.append('game_id', String(gid));
+  [['id', '-1'], ['title', 'Log'], ['rating', existing ? val(existing.rating) : 'NaN'], ['sync_sessions', 'false'],
+   ['review', ''], ['review_spoilers', 'false'], ['platform', platform],
+   ['hours_played', String(Math.floor(newMin / 60))], ['mins_played', String(newMin % 60)],
+   ['is_master', 'false'], ['is_replay', 'false'], ['start_date', ''], ['finish_date', ''],
+   ['edition_id', ''], ['edition_type', ''], ['medium_id', ''], ['played_platform', played], ['storefront_id', '']]
+    .forEach(([k, v]) => p.append('playthroughs[0][' + k + ']', v));
+  if (existing) {
+    for (const [k, x] of Object.entries(existing))
+      if (x === null || typeof x !== 'object') p.append('log[' + k + ']', val(x));
+  } else {
+    [['game_liked', 'false'], ['id', ''], ['last_edited_at', ''], ['override_cover_id', ''],
+     ['is_play', 'false'], ['is_playing', 'false'], ['is_backlog', 'false'], ['is_wishlist', 'false'], ['status', 'completed']]
+      .forEach(([k, v]) => p.append('log[' + k + ']', v));
+  }
+  p.append('modal_type', 'quick');
+
+  const s = await fetch('/api/user/' + m[1] + '/log/' + gid, { method: 'POST', credentials: 'same-origin',
+    headers: Object.assign({ 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+                             'Accept': 'application/json, text/javascript, */*; q=0.01' }, H),
+    body: p.toString() });
+  const res = { ok: false, created: true, status: s.status, logTitle: 'Log', oldMinutes: 0, newMinutes: newMin,
+                platformName: nameById[platform || played] || '' };
+  if (!s.ok) { res.reason = 'save-failed'; res.message = (await s.text()).slice(0, 300); return res; }
+
+  const after = await readLog();
+  const made = Object.values((after.json && after.json.playthroughs) || {}).find(pt => minutesOf(pt) === newMin);
+  res.logCount = Object.keys((after.json && after.json.playthroughs) || {}).length;
+  res.verifiedMinutes = made ? newMin : -1;
+  res.ok = !!made;
+  res.reason = res.ok ? 'created' : 'not-verified';
+  return res;
+};
+
 const first = await readLog();
 if (!first.json) return out({ ok: false, reason: first.status === 404 ? 'no-log' : 'fetch-failed', status: first.status });
 const log = first.json.game_log, pts = first.json.playthroughs || {};
 const ids = Object.keys(pts);
-if (!log || !log.id || ids.length === 0)
-  return out({ ok: false, reason: 'no-log', status: first.status, logCount: ids.length,
-               message: log && log.id ? 'game has a log entry but no logs inside it' : 'no log for this game' });
+if (ids.length === 0) {
+  const hasEntry = !!(log && log.id);
+  if (!create || dry)
+    return out({ ok: false, reason: 'no-log', status: first.status, logCount: 0, oldMinutes: 0, newMinutes: newMin,
+                 message: hasEntry ? 'game has a status but no logs' : 'nothing on Backloggd for this game yet' });
+  return out(await createLog(hasEntry ? log : null));
+}
 
 // CURRENT log = the one the editor opens (most_recent_playthrough_id). If that id doesn't
 // match any log (deleted log, old data), fall back to the newest log rather than giving up.
@@ -212,7 +296,6 @@ if (!m) { res.ok = false; res.reason = 'no-user-id'; return out(res); }
 // Re-send the whole log exactly as read (plain values only — arrays/objects such as
 // play_dates and time_entries_editions are not part of the quick editor's form either).
 const p = new URLSearchParams();
-const val = (x) => (x === null || x === undefined) ? '' : String(x);
 p.append('game_id', String(gid));
 ids.forEach((id, i) => {
   for (const [k, x] of Object.entries(pts[id]))
