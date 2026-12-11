@@ -392,7 +392,13 @@ namespace BackloggdSync
         {
             try
             {
-                var result = await webView.EvaluateScriptAsync(script).ConfigureAwait(false);
+                var task = webView.EvaluateScriptAsync(script);
+                if (await Task.WhenAny(task, Task.Delay(ScriptTimeout)).ConfigureAwait(false) != task)
+                {
+                    logger.Error($"Script got no answer from the browser within {ScriptTimeout.TotalSeconds:0} s at {webView.GetCurrentAddress()}.");
+                    return;
+                }
+                var result = await task.ConfigureAwait(false);
                 if (result?.Success == false)
                     logger.Error($"Script JS error at {webView.GetCurrentAddress()}: {result.Message}");
                 else
@@ -419,15 +425,7 @@ namespace BackloggdSync
             // #search-results is empty in the initial HTML — results are injected by a Turbo
             // Frame with loading="lazy", which may not fire in an offscreen view (no viewport).
             // Force it to load immediately.
-            bool framePresent = false;
-            try
-            {
-                var frameCheck = webView.EvaluateScriptAsync(
-                    "!!document.querySelector('turbo-frame#pagination')"
-                ).GetAwaiter().GetResult();
-                framePresent = frameCheck?.Result is true;
-            }
-            catch (Exception ex) { logger.Warn($"SearchGames: turbo-frame check failed: {ex.Message}"); }
+            bool framePresent = EvaluateBool("!!document.querySelector('turbo-frame#pagination')");
             logger.Debug($"SearchGames: turbo-frame#pagination present={framePresent}");
 
             webView.EvaluateScriptAsync(
@@ -437,7 +435,7 @@ namespace BackloggdSync
                 "  if (typeof f.reload === 'function') { f.reload(); }" +
                 "  else { var s = f.getAttribute('src'); f.setAttribute('src',''); f.setAttribute('src',s); }" +
                 "}"
-            ).GetAwaiter().GetResult();
+            ).Wait(ScriptTimeout);
 
             bool resultsReady = WaitForElement("#search-results > *");
             logger.Debug($"SearchGames: WaitForElement('#search-results > *') = {resultsReady}, URL now='{webView.GetCurrentAddress()}'");
@@ -500,6 +498,14 @@ namespace BackloggdSync
                 : $"document.querySelector({Playnite.SDK.Data.Serialization.ToJson(readySelector)}) !== null";
 
             var current = webView.GetCurrentAddress() ?? "";
+            if (string.IsNullOrEmpty(current) || current.StartsWith("about:", StringComparison.OrdinalIgnoreCase))
+            {
+                // Nothing loaded yet: no old page to mistake for the new one, so no marker needed.
+                webView.NavigateAndWait(url);
+                bool loaded = WaitForCondition($"document.readyState !== 'loading' && {selectorReady}", maxAttempts: 80, delayMs: 250);
+                if (!loaded) logger.Warn($"NavigateTo: '{url}' did not finish loading within 20 s (first page).");
+                return loaded;
+            }
             bool samePage = current.Split('?', '#')[0].TrimEnd('/')
                 .Equals(url.Split('?', '#')[0].TrimEnd('/'), StringComparison.OrdinalIgnoreCase);
             if (samePage && !forceReload)
@@ -549,12 +555,20 @@ namespace BackloggdSync
             return false;
         }
 
+        // A script that gets no answer (e.g. the browser isn't ready yet) must never block forever.
+        internal static readonly TimeSpan ScriptTimeout = TimeSpan.FromSeconds(10);
+
         private bool EvaluateBool(string jsExpression)
         {
             try
             {
-                var r = webView.EvaluateScriptAsync(jsExpression).GetAwaiter().GetResult();
-                return r?.Result is true;
+                var task = webView.EvaluateScriptAsync(jsExpression);
+                if (!task.Wait(ScriptTimeout))
+                {
+                    logger.Warn($"EvaluateBool: no answer from the browser within {ScriptTimeout.TotalSeconds:0} s.");
+                    return false;
+                }
+                return task.Result?.Result is true;
             }
             catch (Exception ex)
             {

@@ -46,7 +46,9 @@ namespace BackloggdSync
             RemoveDuplicateLinks();
             ResetUnreliableGameIds();
 
-            backloggdAPI.Exclusive(() => backloggdAPI.IsUserLoggedIn());
+            // Never use the hidden browser on Playnite's main thread: while Playnite starts, the
+            // browser may not be ready, and waiting for it there froze Playnite completely.
+            CheckSignInInBackground();
 
             api.Database.Games.ItemUpdated += Games_ItemUpdated;
 
@@ -56,6 +58,16 @@ namespace BackloggdSync
         // ────────────────────────────────────────────────────────────────────
         // Lifecycle
         // ────────────────────────────────────────────────────────────────────
+
+        /// <summary>Checks the Backloggd sign-in off the main thread (updates the menus' login state).</summary>
+        private void CheckSignInInBackground()
+        {
+            Task.Run(() =>
+            {
+                try { backloggdAPI.Exclusive(() => backloggdAPI.IsUserLoggedIn()); }
+                catch (Exception ex) { logger.Error($"Sign-in check failed: {ex}"); }
+            });
+        }
 
         public override void OnApplicationStarted(OnApplicationStartedEventArgs args)
         {
@@ -201,7 +213,7 @@ namespace BackloggdSync
             {
                 using (var v = PlayniteApi.WebViews.CreateView(500, 500))
                     backloggdAPI.Login(v);
-                backloggdAPI.Exclusive(() => backloggdAPI.IsUserLoggedIn());
+                CheckSignInInBackground();
             };
 
             Settings.OnSignOutRequested = () =>
@@ -386,7 +398,7 @@ namespace BackloggdSync
                     {
                         using (var v = PlayniteApi.WebViews.CreateView(500, 500))
                             backloggdAPI.Login(v);
-                        backloggdAPI.Exclusive(() => backloggdAPI.IsUserLoggedIn());
+                        CheckSignInInBackground();
                     }
                 };
             }
@@ -452,7 +464,7 @@ namespace BackloggdSync
                     {
                         using (var v = PlayniteApi.WebViews.CreateView(500, 500))
                             backloggdAPI.Login(v);
-                        backloggdAPI.Exclusive(() => backloggdAPI.IsUserLoggedIn());
+                        CheckSignInInBackground();
                     }
                 };
                 yield break;

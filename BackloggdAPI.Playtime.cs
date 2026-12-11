@@ -145,7 +145,14 @@ namespace BackloggdSync
                 $"        window.__bsync['{key}'] = {{ d: 1, v: JSON.stringify({{ ok: false, reason: 'error', message: String(e) }}) }}; }}" +
                 "})(); true;";
 
-            try { webView.EvaluateScriptAsync(script).GetAwaiter().GetResult(); }
+            try
+            {
+                if (!webView.EvaluateScriptAsync(script).Wait(ScriptTimeout))
+                {
+                    logger.Error("RunPageFetch: the browser didn't start the script within the time limit.");
+                    return null;
+                }
+            }
             catch (Exception ex)
             {
                 logger.Error($"RunPageFetch: could not start script: {ex.Message}");
@@ -166,8 +173,13 @@ namespace BackloggdSync
         {
             try
             {
-                var r = webView.EvaluateScriptAsync(jsExpression).GetAwaiter().GetResult();
-                return r?.Result as string;
+                var task = webView.EvaluateScriptAsync(jsExpression);
+                if (!task.Wait(ScriptTimeout))
+                {
+                    logger.Warn($"EvaluateString: no answer from the browser within {ScriptTimeout.TotalSeconds:0} s.");
+                    return null;
+                }
+                return task.Result?.Result as string;
             }
             catch (Exception ex)
             {
