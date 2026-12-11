@@ -232,32 +232,7 @@ namespace BackloggdSync
             var toPush = toUpdate.Concat(toCreate).ToList();
             var lower = toUpdate.Where(r => r.Result.IsLower).ToList();
 
-            var sb = new StringBuilder();
-            sb.AppendLine($"{toUpdate.Count} game(s) will get a new Time Played on their CURRENT Backloggd log.");
-            if (toCreate.Count > 0)
-            {
-                sb.AppendLine($"{toCreate.Count} game(s) have no log yet and will get a new one (\"Playnite\", started today, with their Playnite playtime; status set by your Sync to Backloggd rules):");
-                sb.AppendLine("  " + string.Join(", ", toCreate.Take(8).Select(r => r.Game.Name)) + (toCreate.Count > 8 ? ", …" : ""));
-            }
-            if (lower.Count > 0)
-            {
-                sb.AppendLine();
-                sb.AppendLine($"{lower.Count} of them will go DOWN (Playnite has less time than Backloggd):");
-                foreach (var r in lower.Take(12))
-                    sb.AppendLine($"  • {r.Game.Name}: {PlaytimeResult.FormatMinutes(r.Result.OldMinutes)} → {PlaytimeResult.FormatMinutes(r.Result.NewMinutes)}");
-                if (lower.Count > 12) sb.AppendLine($"  …and {lower.Count - 12} more");
-            }
-            AppendSkipped(sb, rows);
-
-            if (toPush.Count == 0)
-            {
-                PlayniteApi.Dialogs.ShowMessage("Nothing to push — every linked game already matches or was skipped.\n" + sb, "BackloggdSync");
-                return;
-            }
-            sb.AppendLine();
-            sb.Append("Push now?");
-            if (PlayniteApi.Dialogs.ShowMessage(sb.ToString(), "BackloggdSync", MessageBoxButton.YesNo, MessageBoxImage.Question)
-                != MessageBoxResult.Yes)
+            if (!ShowPlaytimePreview(rows, toUpdate, toCreate, lower))
                 return;
 
             // 2) Push only the previewed changes.
@@ -288,26 +263,90 @@ namespace BackloggdSync
             PlayniteApi.Dialogs.ShowMessage(done.ToString(), "BackloggdSync");
         }
 
-        private static void AppendSkipped(StringBuilder sb, List<PlaytimeRow> rows)
+        // ── Push all: preview window with expandable groups ─────────────────
+
+        private static string Games(int n) => n == 1 ? "1 game" : $"{n} games";
+        private static string Time(long minutes) => PlaytimeResult.FormatMinutes(minutes);
+
+        /// <summary>
+        /// Shows what Push all would do, grouped into sections you can open to see every game.
+        /// Returns true when the user chooses to push. Call on the UI thread.
+        /// </summary>
+        private bool ShowPlaytimePreview(List<PlaytimeRow> rows, List<PlaytimeRow> toUpdate,
+            List<PlaytimeRow> toCreate, List<PlaytimeRow> lower)
         {
-            // (No tuples here: System.ValueTuple isn't part of .NET Framework 4.6.2.)
-            var groups = new[]
+            var higher    = toUpdate.Except(lower).ToList();
+            var unchanged = rows.Where(r => r.Result.Reason == "unchanged").ToList();
+            var noTime    = rows.Where(r => r.Result.Reason == "no-playtime").ToList();
+            var journal   = rows.Where(r => r.Result.Reason == "sync-sessions").ToList();
+            var failed    = rows.Where(r => !r.Result.Ok && !new[] { "no-playtime", "sync-sessions", "no-log" }.Contains(r.Result.Reason)).ToList();
+            bool anything = toUpdate.Count + toCreate.Count > 0;
+
+            var window = PlayniteApi.Dialogs.CreateWindow(new WindowCreationOptions
             {
-                new { Label = "already match",                                 List = rows.Where(r => r.Result.Reason == "unchanged").ToList(), ShowNames = false },
-                new { Label = "have no Playnite playtime",                     List = rows.Where(r => r.Result.Reason == "no-playtime").ToList(), ShowNames = false },
-                new { Label = "have \"Sync sessions\" on (journal-based time)", List = rows.Where(r => r.Result.Reason == "sync-sessions").ToList(), ShowNames = true },
-                new { Label = "could not be checked",                          List = rows.Where(r => !r.Result.Ok && !new[] { "no-playtime", "sync-sessions", "no-log" }.Contains(r.Result.Reason)).ToList(), ShowNames = true }
-            };
-            bool header = false;
-            foreach (var g in groups)
+                ShowMinimizeButton = false, ShowMaximizeButton = false, ShowCloseButton = true
+            });
+            window.Title = "BackloggdSync — Push playtime";
+            window.Width = 620;
+            window.SizeToContent = SizeToContent.Height;
+            window.MaxHeight = Math.Max(400, SystemParameters.WorkArea.Height - 120);
+            window.Owner = PlayniteApi.Dialogs.GetCurrentAppWindow();
+            window.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            window.SetResourceReference(Control.FontFamilyProperty, "FontFamily");
+            window.SetResourceReference(Control.FontSizeProperty, "FontSize");
+
+            var list = new StackPanel();
+            TextBlock Line(string text, double opacity = 1, Thickness? margin = null)
             {
-                if (g.List.Count == 0) continue;
-                if (!header) { sb.AppendLine(); sb.AppendLine("Skipped:"); header = true; }
-                sb.Append($"  • {g.List.Count} {g.Label}");
-                if (g.ShowNames)
-                    sb.Append(": " + string.Join(", ", g.List.Take(6).Select(r => r.Game.Name)) + (g.List.Count > 6 ? ", …" : ""));
-                sb.AppendLine();
+                var t = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Opacity = opacity, Margin = margin ?? new Thickness(0, 0, 0, 2) };
+                t.SetResourceReference(FrameworkElement.StyleProperty, "BaseTextBlockStyle");
+                return t;
             }
+            // One section: a clickable header ("26 games will go DOWN") that opens the full list.
+            void Section(string header, List<PlaytimeRow> items, Func<PlaytimeRow, string> line, bool open = false, string note = null)
+            {
+                if (items.Count == 0) return;
+                var body = new StackPanel { Margin = new Thickness(20, 4, 0, 8) };
+                if (note != null) body.Children.Add(Line(note, 0.65, new Thickness(0, 0, 0, 6)));
+                foreach (var r in items.OrderBy(r => r.Game.Name, StringComparer.CurrentCultureIgnoreCase))
+                    body.Children.Add(Line(line(r)));
+                list.Children.Add(new Expander { Header = header, IsExpanded = open, Content = body, Margin = new Thickness(0, 0, 0, 6) });
+            }
+
+            list.Children.Add(Line(anything ? "Click a section to see its games." : "Nothing to push: every linked game already matches or was skipped.",
+                                   0.65, new Thickness(0, 0, 0, 10)));
+            Section($"{Games(lower.Count)} will go DOWN", lower,
+                    r => $"{r.Game.Name}: {Time(r.Result.OldMinutes)} → {Time(r.Result.NewMinutes)}", open: true,
+                    note: "Playnite has less time than the CURRENT Backloggd log.");
+            Section($"{Games(higher.Count)} will get more time", higher,
+                    r => $"{r.Game.Name}: {Time(r.Result.OldMinutes)} → {Time(r.Result.NewMinutes)}");
+            Section($"{Games(toCreate.Count)} will get a new log", toCreate,
+                    r => $"{r.Game.Name}: {Time(r.Result.NewMinutes)}",
+                    note: "New log \"Playnite\", started today; status set by your Sync to Backloggd rules.");
+            Section($"{Games(failed.Count)} could not be checked", failed,
+                    r => $"{r.Game.Name}: {DescribeReason(r.Result)}", open: true);
+            Section($"Skipped: {Games(unchanged.Count)} already match", unchanged,
+                    r => $"{r.Game.Name}: {Time(r.Result.NewMinutes)}");
+            Section($"Skipped: {Games(journal.Count)} with \"Sync sessions\" on", journal,
+                    r => r.Game.Name, note: "Their time is the sum of their journal days, which BackloggdSync doesn't write.");
+            Section($"Skipped: {Games(noTime.Count)} with no Playnite playtime", noTime, r => r.Game.Name);
+
+            var push = new Button { Content = $"Push {Games(toUpdate.Count + toCreate.Count)}", Padding = new Thickness(12, 4, 12, 4),
+                                    Margin = new Thickness(0, 0, 8, 0), IsDefault = true, Visibility = anything ? Visibility.Visible : Visibility.Collapsed };
+            var cancel = new Button { Content = anything ? "Cancel" : "Close", Padding = new Thickness(12, 4, 12, 4), MinWidth = 80, IsCancel = true };
+            push.Click += (s, e) => window.DialogResult = true;
+            cancel.Click += (s, e) => window.DialogResult = false;
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+            buttons.Children.Add(push);
+            buttons.Children.Add(cancel);
+
+            var layout = new DockPanel { Margin = new Thickness(20) };
+            DockPanel.SetDock(buttons, Dock.Bottom);
+            layout.Children.Add(buttons);
+            layout.Children.Add(new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+            window.Content = layout;
+
+            return window.ShowDialog() == true && anything;
         }
 
         // ── Core ─────────────────────────────────────────────────────────────
