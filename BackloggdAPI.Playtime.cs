@@ -30,6 +30,8 @@ namespace BackloggdSync
         public bool Created { get; set; }
         /// <summary>Platform put on a newly created log, if any (e.g. "Windows PC").</summary>
         public string PlatformName { get; set; }
+        /// <summary>Backloggd status set on a newly created log from the Sync to Backloggd rules, if any.</summary>
+        public string StatusSummary { get; set; }
         public int Status { get; set; }
 
         public bool WouldChange => Reason == "preview";
@@ -99,7 +101,8 @@ namespace BackloggdSync
                 .Replace("__DRY__", dryRun ? "true" : "false")
                 .Replace("__CREATE__", createIfMissing ? "true" : "false")
                 .Replace("__GAMEURL__", Serialization.ToJson(gameUrl ?? ""))
-                .Replace("__HINTS__", Serialization.ToJson((platformHints ?? Enumerable.Empty<string>()).ToList()));
+                .Replace("__HINTS__", Serialization.ToJson((platformHints ?? Enumerable.Empty<string>()).ToList()))
+                .Replace("__TODAY__", Serialization.ToJson(DateTime.Now.ToString("yyyy-MM-dd")));   // local date, Backloggd's format
 
             string json = RunPageFetch(body, timeoutMs: 30000);
             if (json == null)
@@ -190,10 +193,11 @@ namespace BackloggdSync
 
         // Placeholders: __GID__ (int), __NEWMIN__ (int), __DRY__ / __CREATE__ (true/false),
         // __GAMEURL__ (JSON string), __HINTS__ (JSON array: Backloggd platform slugs or names,
-        // most likely first). Returns a JSON string.
+        // most likely first), __TODAY__ (JSON string, yyyy-MM-dd). Returns a JSON string.
         private const string PlaytimeScript = @"
 const gid = __GID__, newMin = __NEWMIN__, dry = __DRY__, create = __CREATE__;
-const gameUrl = __GAMEURL__, hints = __HINTS__;
+const gameUrl = __GAMEURL__, hints = __HINTS__, today = __TODAY__;
+const NEW_LOG_TITLE = 'Playnite';
 const token = document.querySelector('meta[name=""csrf-token""]').content;
 const H = { 'X-CSRF-Token': token, 'X-Requested-With': 'XMLHttpRequest' };
 const out = (o) => JSON.stringify(o);
@@ -213,7 +217,8 @@ const editorHtml = async () => {
   return await ed.text();
 };
 
-// Creates the game's first log ('Log') with the given time, the way the site's quick editor does.
+// Creates the game's first log ('Playnite', started today) with the given time, the way the site's
+// quick editor does.
 // The game's status (Playing/Backlog/Wishlist/Played) is sent back unchanged.
 const createLog = async (existing) => {
   const html = await editorHtml();
@@ -238,10 +243,10 @@ const createLog = async (existing) => {
 
   const p = new URLSearchParams();
   p.append('game_id', String(gid));
-  [['id', '-1'], ['title', 'Log'], ['rating', existing ? val(existing.rating) : 'NaN'], ['sync_sessions', 'false'],
+  [['id', '-1'], ['title', NEW_LOG_TITLE], ['rating', existing ? val(existing.rating) : 'NaN'], ['sync_sessions', 'false'],
    ['review', ''], ['review_spoilers', 'false'], ['platform', platform],
    ['hours_played', String(Math.floor(newMin / 60))], ['mins_played', String(newMin % 60)],
-   ['is_master', 'false'], ['is_replay', 'false'], ['start_date', ''], ['finish_date', ''],
+   ['is_master', 'false'], ['is_replay', 'false'], ['start_date', today], ['finish_date', ''],
    ['edition_id', ''], ['edition_type', ''], ['medium_id', ''], ['played_platform', played], ['storefront_id', '']]
     .forEach(([k, v]) => p.append('playthroughs[0][' + k + ']', v));
   if (existing) {
@@ -258,7 +263,7 @@ const createLog = async (existing) => {
     headers: Object.assign({ 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
                              'Accept': 'application/json, text/javascript, */*; q=0.01' }, H),
     body: p.toString() });
-  const res = { ok: false, created: true, status: s.status, logTitle: 'Log', oldMinutes: 0, newMinutes: newMin,
+  const res = { ok: false, created: true, status: s.status, logTitle: NEW_LOG_TITLE, oldMinutes: 0, newMinutes: newMin,
                 platformName: nameById[platform || played] || '' };
   if (!s.ok) { res.reason = 'save-failed'; res.message = (await s.text()).slice(0, 300); return res; }
 

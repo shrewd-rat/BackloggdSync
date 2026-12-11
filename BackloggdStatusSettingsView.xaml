@@ -189,7 +189,7 @@
                                     <TextBlock Style="{StaticResource NoteText}" Margin="24,0,0,12" Text="Failed syncs always notify."/>
                                     <Button Content="Push Playtime for All Linked Games" MinWidth="80" Padding="12,4" HorizontalAlignment="Left" Margin="0,0,0,4" Click="PushPlaytimeAll_Click"/>
                                     <TextBlock Style="{StaticResource NoteText}" Text="Shows what would change first, including any decreases."/>
-                                    <TextBlock Style="{StaticResource NoteText}" Text="No log yet: you're asked before one is created. Skipped: logs with Sync sessions on, games with no Playnite playtime."/>
+                                    <TextBlock Style="{StaticResource NoteText}" Text="No log yet: you're asked before one is created; its status follows Sync to Backloggd. Skipped: logs with Sync sessions on, games with no Playnite playtime."/>
                                 </StackPanel>
                             </ScrollViewer>
                         </TabItem>

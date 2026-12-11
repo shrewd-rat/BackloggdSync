@@ -177,12 +177,24 @@ namespace BackloggdSync
         /// <summary>Asks before creating a game's first Backloggd log. Call on the UI thread.</summary>
         private bool AskToCreateLog(Game game, PlaytimeResult r)
         {
+            string status = StatusRuleFor(game) != null
+                ? $"Its Backloggd status will be set by your Sync to Backloggd rule for \"{CompletionStatusName(game)}\"."
+                : "Its Backloggd status stays as it is (no Sync to Backloggd rule for its Completion Status).";
             return PlayniteApi.Dialogs.ShowMessage(
                 $"\"{game.Name}\" has no log on Backloggd yet.\n\n" +
-                $"Create one (\"Log\") with {PlaytimeResult.FormatMinutes(r.NewMinutes)}? " +
-                "The game's status on Backloggd stays as it is.",
+                $"Create one (\"Playnite\", started today) with {PlaytimeResult.FormatMinutes(r.NewMinutes)}? {status}",
                 "BackloggdSync", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
         }
+
+        /// <summary>The game's Sync to Backloggd rule, or null if it has none (or it changes nothing).</summary>
+        private CompletionStatusMapping StatusRuleFor(Game game)
+        {
+            var rule = Settings.Settings.StatusMappings.FirstOrDefault(m => m.CompletionStatusId == game.CompletionStatusId);
+            return rule == null || StatusMappingResolver.IsNoOpMapping(rule) ? null : rule;
+        }
+
+        private string CompletionStatusName(Game game) =>
+            PlayniteApi.Database.CompletionStatuses.Get(game.CompletionStatusId)?.Name ?? "no Completion Status";
 
         // ── Menu: all linked games ───────────────────────────────────────────
 
@@ -224,7 +236,7 @@ namespace BackloggdSync
             sb.AppendLine($"{toUpdate.Count} game(s) will get a new Time Played on their CURRENT Backloggd log.");
             if (toCreate.Count > 0)
             {
-                sb.AppendLine($"{toCreate.Count} game(s) have no log yet and will get a new one (\"Log\", with their Playnite playtime; status unchanged):");
+                sb.AppendLine($"{toCreate.Count} game(s) have no log yet and will get a new one (\"Playnite\", started today, with their Playnite playtime; status set by your Sync to Backloggd rules):");
                 sb.AppendLine("  " + string.Join(", ", toCreate.Take(8).Select(r => r.Game.Name)) + (toCreate.Count > 8 ? ", …" : ""));
             }
             if (lower.Count > 0)
@@ -318,8 +330,18 @@ namespace BackloggdSync
                             return PlaytimeResult.Fail("no-game-id", "Could not read the game's id from its Backloggd page.");
                         SavePluginSettings(Settings.Settings);
                     }
-                    return backloggdAPI.SyncPlaytime(link.BackloggdGameId.Value, minutes, dryRun,
+                    var result = backloggdAPI.SyncPlaytime(link.BackloggdGameId.Value, minutes, dryRun,
                         createIfMissing, link.BackloggdUrl, PlatformHints(game));
+
+                    // New log → give the game the Backloggd status from the Sync to Backloggd rule
+                    // for its Playnite Completion Status (no rule → status left as it was).
+                    var rule = StatusRuleFor(game);
+                    if (result.Created && result.Ok && rule != null)
+                    {
+                        var after = ApplyStatusMapping(link, rule);
+                        result.StatusSummary = BackloggdStatusSettingsViewModel.BuildStatusSummary(after);
+                    }
+                    return result;
                 });
             }
             catch (Exception ex)
@@ -393,7 +415,8 @@ namespace BackloggdSync
             {
                 case "created":
                     return $"BackloggdSync: {game.Name} — created a log with {PlaytimeResult.FormatMinutes(r.NewMinutes)}" +
-                           (string.IsNullOrEmpty(r.PlatformName) ? "." : $" ({r.PlatformName}).");
+                           (string.IsNullOrEmpty(r.PlatformName) ? "." : $" ({r.PlatformName}).") +
+                           (string.IsNullOrEmpty(r.StatusSummary) ? "" : $" Status: {r.StatusSummary}.");
                 case "saved":
                     return $"BackloggdSync: {game.Name} — {log} set to {PlaytimeResult.FormatMinutes(r.NewMinutes)} " +
                            $"(was {PlaytimeResult.FormatMinutes(r.OldMinutes)}).";
