@@ -122,6 +122,19 @@
       <Version>6.16.0</Version>
     </PackageReference>
   </ItemGroup>
+  <!--
+    NuGet audit: AngleSharp 0.9.9 has advisory GHSA-pgww-w46g-26qg (CVE-2026-54570, mutation XSS,
+    fixed in 1.5.0). Reviewed and not applicable:
+    - It affects programs that use AngleSharp to sanitize untrusted HTML and then display it.
+      BackloggdSync only reads values (titles, statuses, ids) from Backloggd pages; it never
+      produces HTML for display.
+    - The version can't be raised here: Playnite loads its own AngleSharp 0.9.9 for all add-ons
+      (Toolbox leaves it out of the .pext), so a newer reference would only cause conflicts.
+    Only this advisory is suppressed: any other AngleSharp advisory still shows as a warning.
+  -->
+  <ItemGroup>
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-pgww-w46g-26qg" />
+  </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
   <!--
     Single source of truth for the version: the "Version: X.Y.Z" line in extension.yaml.
