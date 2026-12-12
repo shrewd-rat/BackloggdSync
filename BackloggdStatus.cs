@@ -60,47 +60,67 @@ namespace BackloggdSync
         // ────────────────────────────────────────────────────────────────────
 
         /// <summary>
-        /// Playnite's progress window, kept out of the taskbar and Alt+Tab (its title is the
-        /// progress text, so it showed up there as e.g. "Checking playtime…"). Same as
-        /// PlayniteApi.Dialogs.ActivateGlobalProgress otherwise.
+        /// Same as PlayniteApi.Dialogs.ActivateGlobalProgress, but keeps the progress window out of
+        /// the taskbar and Alt+Tab (its title is the progress text, so it showed up there as e.g.
+        /// "Checking playti… La Tale").
         /// </summary>
         private GlobalProgressResult RunWithProgress(Action<GlobalProgressActionArgs> action, GlobalProgressOptions options)
         {
+            // The progress window is the one that appears after this point — whatever its type or title.
+            var before = new HashSet<Window>();
+            try { Application.Current?.Dispatcher.Invoke(() => { foreach (Window w in Application.Current.Windows) before.Add(w); }); }
+            catch (Exception ex) { logger.Debug($"RunWithProgress: could not list windows: {ex.Message}"); }
+
             return PlayniteApi.Dialogs.ActivateGlobalProgress(args =>
             {
-                HideProgressWindowFromTaskbar(options.Text);
+                KeepProgressWindowOutOfAltTab(before);
                 action(args);
             }, options);
         }
 
-        private static void HideProgressWindowFromTaskbar(string initialTitle)
+        private static void KeepProgressWindowOutOfAltTab(HashSet<Window> existingWindows)
         {
             // The window may appear a moment after the work starts, so look for it a few times.
             Task.Run(async () =>
             {
-                for (int attempt = 0; attempt < 10; attempt++)
+                for (int attempt = 0; attempt < 15; attempt++)
                 {
                     bool done = false;
                     try
                     {
                         Application.Current?.Dispatcher.Invoke(() =>
                         {
+                            var main = Application.Current.MainWindow;
                             foreach (Window w in Application.Current.Windows)
                             {
-                                bool isProgress = w.GetType().Name.IndexOf("Progress", StringComparison.OrdinalIgnoreCase) >= 0
-                                                  || (!string.IsNullOrEmpty(initialTitle) && w.Title == initialTitle);
-                                if (!w.IsVisible || !isProgress) continue;
-                                if (w.ShowInTaskbar) w.ShowInTaskbar = false;
+                                if (existingWindows.Contains(w) || w == main || !w.IsVisible) continue;
+                                // Windows leaves owned windows and tool windows out of Alt+Tab and the taskbar.
+                                if (w.Owner == null && main != null && main.IsVisible) w.Owner = main;
+                                w.ShowInTaskbar = false;
+                                var handle = new System.Windows.Interop.WindowInteropHelper(w).Handle;
+                                if (handle != IntPtr.Zero)
+                                {
+                                    int style = GetWindowLong(handle, GWL_EXSTYLE);
+                                    SetWindowLong(handle, GWL_EXSTYLE, (style | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW);
+                                }
+                                logger.Info($"Progress window '{w.Title}' ({w.GetType().FullName}) kept out of Alt+Tab.");
                                 done = true;
                             }
                         });
                     }
-                    catch (Exception ex) { logger.Debug($"Could not hide the progress window from the taskbar: {ex.Message}"); return; }
+                    catch (Exception ex) { logger.Warn($"Could not keep the progress window out of Alt+Tab: {ex.Message}"); return; }
                     if (done) return;
                     await Task.Delay(200).ConfigureAwait(false);
                 }
+                logger.Info("Progress window not found to keep it out of Alt+Tab (it may have closed already).");
             });
         }
+
+        private const int GWL_EXSTYLE = -20;
+        private const int WS_EX_TOOLWINDOW = 0x00000080;
+        private const int WS_EX_APPWINDOW = 0x00040000;
+        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
 
         /// <summary>Checks the Backloggd sign-in off the main thread (updates the menus' login state).</summary>
         private void CheckSignInInBackground()
