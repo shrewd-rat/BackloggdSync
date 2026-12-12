@@ -59,6 +59,49 @@ namespace BackloggdSync
         // Lifecycle
         // ────────────────────────────────────────────────────────────────────
 
+        /// <summary>
+        /// Playnite's progress window, kept out of the taskbar and Alt+Tab (its title is the
+        /// progress text, so it showed up there as e.g. "Checking playtime…"). Same as
+        /// PlayniteApi.Dialogs.ActivateGlobalProgress otherwise.
+        /// </summary>
+        private GlobalProgressResult RunWithProgress(Action<GlobalProgressActionArgs> action, GlobalProgressOptions options)
+        {
+            return PlayniteApi.Dialogs.ActivateGlobalProgress(args =>
+            {
+                HideProgressWindowFromTaskbar(options.Text);
+                action(args);
+            }, options);
+        }
+
+        private static void HideProgressWindowFromTaskbar(string initialTitle)
+        {
+            // The window may appear a moment after the work starts, so look for it a few times.
+            Task.Run(async () =>
+            {
+                for (int attempt = 0; attempt < 10; attempt++)
+                {
+                    bool done = false;
+                    try
+                    {
+                        Application.Current?.Dispatcher.Invoke(() =>
+                        {
+                            foreach (Window w in Application.Current.Windows)
+                            {
+                                bool isProgress = w.GetType().Name.IndexOf("Progress", StringComparison.OrdinalIgnoreCase) >= 0
+                                                  || (!string.IsNullOrEmpty(initialTitle) && w.Title == initialTitle);
+                                if (!w.IsVisible || !isProgress) continue;
+                                if (w.ShowInTaskbar) w.ShowInTaskbar = false;
+                                done = true;
+                            }
+                        });
+                    }
+                    catch (Exception ex) { logger.Debug($"Could not hide the progress window from the taskbar: {ex.Message}"); return; }
+                    if (done) return;
+                    await Task.Delay(200).ConfigureAwait(false);
+                }
+            });
+        }
+
         /// <summary>Checks the Backloggd sign-in off the main thread (updates the menus' login state).</summary>
         private void CheckSignInInBackground()
         {
@@ -231,7 +274,7 @@ namespace BackloggdSync
 
             Settings.OnPushPlaytimeAllRequested = PushPlaytimeForAll;
 
-            Settings.OnSyncAllRequested = () => PlayniteApi.Dialogs.ActivateGlobalProgress(
+            Settings.OnSyncAllRequested = () => RunWithProgress(
                 args => SyncAll(args),
                 new GlobalProgressOptions("Refreshing statuses from Backloggd…", cancelable: true));
 
@@ -253,7 +296,7 @@ namespace BackloggdSync
                 if (confirm.ShowDialog() != true) return;
 
                 List<Views.StatusMappingReportRow> report = null;
-                PlayniteApi.Dialogs.ActivateGlobalProgress(
+                RunWithProgress(
                     args => report = ApplyPushCandidates(candidates, args),
                     new GlobalProgressOptions("Applying status mappings…", cancelable: true));
 
@@ -269,7 +312,7 @@ namespace BackloggdSync
             Settings.OnPullFromBackloggdRequested = () =>
             {
                 List<PullCandidate> candidates = null;
-                PlayniteApi.Dialogs.ActivateGlobalProgress(
+                RunWithProgress(
                     args => candidates = BuildPullCandidates(args),
                     new GlobalProgressOptions("Checking Backloggd status…", cancelable: true));
 
@@ -314,7 +357,7 @@ namespace BackloggdSync
             Settings.OnRunTestsRequested = () =>
             {
                 List<TestResult> results = null;
-                PlayniteApi.Dialogs.ActivateGlobalProgress(progress =>
+                RunWithProgress(progress =>
                 {
                     progress.IsIndeterminate = true;
                     progress.Text = "Running integration tests…";
@@ -329,7 +372,7 @@ namespace BackloggdSync
             Settings.OnCollectDiagnosticsRequested = () =>
             {
                 string report = null;
-                PlayniteApi.Dialogs.ActivateGlobalProgress(args =>
+                RunWithProgress(args =>
                 {
                     args.IsIndeterminate = true;
                     var sb = new StringBuilder();
@@ -419,7 +462,7 @@ namespace BackloggdSync
                 {
                     MenuSection = "@BackloggdSync",
                     Description = "Refresh All Statuses",
-                    Action = _ => PlayniteApi.Dialogs.ActivateGlobalProgress(
+                    Action = _ => RunWithProgress(
                         progress => SyncAll(progress),
                         new GlobalProgressOptions("Refreshing statuses from Backloggd…", cancelable: true))
                 };
@@ -489,7 +532,7 @@ namespace BackloggdSync
                 Action = _ =>
                 {
                     BackloggdGame updated = null;
-                    var r = PlayniteApi.Dialogs.ActivateGlobalProgress(progress =>
+                    var r = RunWithProgress(progress =>
                     {
                         progress.IsIndeterminate = true;
                         updated = backloggdAPI.Exclusive(() => backloggdAPI.RefreshStatus(bg));
@@ -622,7 +665,7 @@ namespace BackloggdSync
             Func<BackloggdGame, IList<StatusMappingOperation>> plan)
         {
             BackloggdGame updated = null;
-            var r = PlayniteApi.Dialogs.ActivateGlobalProgress(progress =>
+            var r = RunWithProgress(progress =>
             {
                 progress.IsIndeterminate = true;
                 updated = backloggdAPI.Exclusive(() =>
@@ -744,7 +787,7 @@ namespace BackloggdSync
         private void LinkGame(Game playniteGame)
         {
             List<BackloggdSearchResult> results = null;
-            var searchResult = PlayniteApi.Dialogs.ActivateGlobalProgress(args =>
+            var searchResult = RunWithProgress(args =>
             {
                 args.IsIndeterminate = true;
                 results = backloggdAPI.Exclusive(() => backloggdAPI.SearchGames(playniteGame.Name));
@@ -768,7 +811,7 @@ namespace BackloggdSync
             if (dialog.ShowDialog() == true && dialog.Result != null)
             {
                 BackloggdGame linked = null;
-                PlayniteApi.Dialogs.ActivateGlobalProgress(args =>
+                RunWithProgress(args =>
                 {
                     args.IsIndeterminate = true;
                     linked = backloggdAPI.Exclusive(() => backloggdAPI.GetGameFromURL(dialog.Result.Url, playniteGame.Id));

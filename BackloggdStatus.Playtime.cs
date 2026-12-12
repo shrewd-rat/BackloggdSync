@@ -151,7 +151,7 @@ namespace BackloggdSync
         private void PushPlaytimeFromMenu(Game game, BackloggdGame bg)
         {
             PlaytimeResult result = null;
-            PlayniteApi.Dialogs.ActivateGlobalProgress(progress =>
+            RunWithProgress(progress =>
             {
                 progress.IsIndeterminate = true;
                 var fresh = PlayniteApi.Database.Games.Get(game.Id) ?? game;
@@ -161,7 +161,7 @@ namespace BackloggdSync
             if (result != null && result.NeedsNewLog)
             {
                 if (!AskToCreateLog(game, result)) return;
-                PlayniteApi.Dialogs.ActivateGlobalProgress(progress =>
+                RunWithProgress(progress =>
                 {
                     progress.IsIndeterminate = true;
                     var fresh = PlayniteApi.Database.Games.Get(game.Id) ?? game;
@@ -211,7 +211,7 @@ namespace BackloggdSync
             var rows = new List<PlaytimeRow>();
 
             // 1) Preview: read every log, change nothing.
-            var preview = PlayniteApi.Dialogs.ActivateGlobalProgress(progress =>
+            var preview = RunWithProgress(progress =>
             {
                 progress.ProgressMaxValue = linked.Count;
                 for (int i = 0; i < linked.Count; i++)
@@ -238,7 +238,7 @@ namespace BackloggdSync
             // 2) Push only the previewed changes.
             int saved = 0;
             var failed = new List<string>();
-            PlayniteApi.Dialogs.ActivateGlobalProgress(progress =>
+            RunWithProgress(progress =>
             {
                 progress.ProgressMaxValue = toPush.Count;
                 for (int i = 0; i < toPush.Count; i++)
