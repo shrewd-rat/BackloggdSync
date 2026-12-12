@@ -5,7 +5,9 @@ using Playnite.SDK.Plugins;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Diagnostics;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -66,61 +68,84 @@ namespace BackloggdSync
         /// </summary>
         private GlobalProgressResult RunWithProgress(Action<GlobalProgressActionArgs> action, GlobalProgressOptions options)
         {
-            // The progress window is the one that appears after this point — whatever its type or title.
-            var before = new HashSet<Window>();
-            try { Application.Current?.Dispatcher.Invoke(() => { foreach (Window w in Application.Current.Windows) before.Add(w); }); }
-            catch (Exception ex) { logger.Debug($"RunWithProgress: could not list windows: {ex.Message}"); }
+            // The progress window is whichever window of Playnite's appears after this point.
+            // Found through Windows itself: Playnite may create it on another thread, where
+            // Application.Current.Windows doesn't list it.
+            var before = new HashSet<IntPtr>(ProcessWindows());
+            IntPtr main = Process.GetCurrentProcess().MainWindowHandle;
 
             return PlayniteApi.Dialogs.ActivateGlobalProgress(args =>
             {
-                KeepProgressWindowOutOfAltTab(before);
+                KeepNewWindowOutOfAltTab(before, main);
                 action(args);
             }, options);
         }
 
-        private static void KeepProgressWindowOutOfAltTab(HashSet<Window> existingWindows)
+        private static void KeepNewWindowOutOfAltTab(HashSet<IntPtr> existing, IntPtr main)
         {
-            // The window may appear a moment after the work starts, so look for it a few times.
             Task.Run(async () =>
             {
-                for (int attempt = 0; attempt < 15; attempt++)
+                for (int attempt = 0; attempt < 15; attempt++)   // it may appear a moment after the work starts
                 {
-                    bool done = false;
                     try
                     {
-                        Application.Current?.Dispatcher.Invoke(() =>
+                        var found = ProcessWindows().Where(h => !existing.Contains(h) && h != main && IsWindowVisible(h)).ToList();
+                        foreach (var h in found)
                         {
-                            var main = Application.Current.MainWindow;
-                            foreach (Window w in Application.Current.Windows)
-                            {
-                                if (existingWindows.Contains(w) || w == main || !w.IsVisible) continue;
-                                // Windows leaves owned windows and tool windows out of Alt+Tab and the taskbar.
-                                if (w.Owner == null && main != null && main.IsVisible) w.Owner = main;
-                                w.ShowInTaskbar = false;
-                                var handle = new System.Windows.Interop.WindowInteropHelper(w).Handle;
-                                if (handle != IntPtr.Zero)
-                                {
-                                    int style = GetWindowLong(handle, GWL_EXSTYLE);
-                                    SetWindowLong(handle, GWL_EXSTYLE, (style | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW);
-                                }
-                                logger.Info($"Progress window '{w.Title}' ({w.GetType().FullName}) kept out of Alt+Tab.");
-                                done = true;
-                            }
-                        });
+                            // Owned tool windows aren't listed in Alt+Tab or the taskbar. Windows only
+                            // re-reads that when the window is shown, hence the quick hide/show.
+                            if (main != IntPtr.Zero) SetWindowLongAuto(h, GWLP_HWNDPARENT, main);
+                            long style = GetWindowLongAuto(h, GWL_EXSTYLE).ToInt64();
+                            SetWindowLongAuto(h, GWL_EXSTYLE, new IntPtr((style | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW));
+                            ShowWindow(h, SW_HIDE);
+                            ShowWindow(h, SW_SHOWNA);
+                            logger.Info($"Progress window '{WindowTitle(h)}' kept out of Alt+Tab.");
+                        }
+                        if (found.Count > 0) return;
                     }
                     catch (Exception ex) { logger.Warn($"Could not keep the progress window out of Alt+Tab: {ex.Message}"); return; }
-                    if (done) return;
                     await Task.Delay(200).ConfigureAwait(false);
                 }
                 logger.Info("Progress window not found to keep it out of Alt+Tab (it may have closed already).");
             });
         }
 
-        private const int GWL_EXSTYLE = -20;
-        private const int WS_EX_TOOLWINDOW = 0x00000080;
-        private const int WS_EX_APPWINDOW = 0x00040000;
-        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
-        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+        // ── Win32 helpers for the above ──────────────────────────────────────
+        private static List<IntPtr> ProcessWindows()
+        {
+            var result = new List<IntPtr>();
+            uint pid = (uint)Process.GetCurrentProcess().Id;
+            EnumWindows((h, _) =>
+            {
+                GetWindowThreadProcessId(h, out uint windowPid);
+                if (windowPid == pid) result.Add(h);
+                return true;
+            }, IntPtr.Zero);
+            return result;
+        }
+
+        private static string WindowTitle(IntPtr h)
+        {
+            var sb = new StringBuilder(256);
+            GetWindowText(h, sb, sb.Capacity);
+            return sb.ToString();
+        }
+
+        private const int GWL_EXSTYLE = -20, GWLP_HWNDPARENT = -8, SW_HIDE = 0, SW_SHOWNA = 8;
+        private const long WS_EX_TOOLWINDOW = 0x00000080, WS_EX_APPWINDOW = 0x00040000;
+        private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+        [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
+        [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+        [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
+        [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int maxCount);
+        [DllImport("user32.dll", EntryPoint = "GetWindowLong")] private static extern IntPtr GetWindowLong32(IntPtr hWnd, int index);
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongPtr")] private static extern IntPtr GetWindowLong64(IntPtr hWnd, int index);
+        [DllImport("user32.dll", EntryPoint = "SetWindowLong")] private static extern IntPtr SetWindowLong32(IntPtr hWnd, int index, IntPtr value);
+        [DllImport("user32.dll", EntryPoint = "SetWindowLongPtr")] private static extern IntPtr SetWindowLong64(IntPtr hWnd, int index, IntPtr value);
+        // 32-bit Windows processes only have GetWindowLong/SetWindowLong; 64-bit ones the *Ptr versions.
+        private static IntPtr GetWindowLongAuto(IntPtr h, int i) => IntPtr.Size == 8 ? GetWindowLong64(h, i) : GetWindowLong32(h, i);
+        private static IntPtr SetWindowLongAuto(IntPtr h, int i, IntPtr v) => IntPtr.Size == 8 ? SetWindowLong64(h, i, v) : SetWindowLong32(h, i, v);
 
         /// <summary>Checks the Backloggd sign-in off the main thread (updates the menus' login state).</summary>
         private void CheckSignInInBackground()
